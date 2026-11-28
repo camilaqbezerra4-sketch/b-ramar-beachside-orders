@@ -718,7 +718,7 @@ function CardRodada({
       }`}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="flex-1 text-2xl leading-none">Mesa {rodada.numeroMesa}</h2>
+        <h2 className="flex-1 whitespace-nowrap text-2xl leading-none">Mesa {rodada.numeroMesa}</h2>
         {grupoNovo && <SeloGrupoNovo />}
         {rodada.numero > 1 && (
           <span className="rounded-full bg-muted px-2.5 py-1 text-[13px] font-semibold">
@@ -1006,7 +1006,7 @@ function FolhaMesa({
         <div className="mt-3 flex gap-2">
           <button
             onClick={() => setTrocando(true)}
-            className="btn-base h-[52px] flex-1 bg-espuma text-mar-texto"
+            className="btn-base h-[52px] flex-1 whitespace-nowrap bg-espuma px-3 text-mar-texto"
           >
             <IconeTrocar width={18} height={18} />
             Trocar de mesa
@@ -1028,7 +1028,7 @@ function FolhaMesa({
                 return;
               void liberarMesa(mesa.id).then((ok) => ok && aoFechar());
             }}
-            className="btn-base h-[52px] flex-1 bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
+            className="btn-base h-[52px] flex-1 whitespace-nowrap bg-card px-3 shadow-[0_1px_2px_rgba(18,59,82,.08)]"
           >
             Liberar mesa
           </button>
