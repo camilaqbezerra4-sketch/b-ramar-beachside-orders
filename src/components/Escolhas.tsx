@@ -11,6 +11,15 @@ import {
   type Escolhas,
 } from "@/lib/opcoes";
 import type { Produto } from "@/lib/types";
+import { Folha } from "@/components/Folha";
+import {
+  IconeBusca,
+  IconeFechar,
+  IconeFolha,
+  IconeMais,
+  IconeMenos,
+  IconeOk,
+} from "@/components/Icones";
 
 /** Uma linha do carrinho: o mesmo produto com escolhas diferentes vira linhas diferentes. */
 export interface LinhaCarrinho {
@@ -117,7 +126,7 @@ export function useCarrinho(produtos: Produto[]) {
   };
 }
 
-/** Janela para escolher bebida, frutas etc. antes de pôr o item no pedido. */
+/** Folha para escolher bebida, frutas etc. antes de pôr o item no pedido. */
 export function JanelaEscolhas({
   produto,
   aoConfirmar,
@@ -136,109 +145,118 @@ export function JanelaEscolhas({
       const atuais = e[grupoId] ?? [];
       if (atuais.includes(itemId)) return { ...e, [grupoId]: atuais.filter((x) => x !== itemId) };
       if (max === 1) return { ...e, [grupoId]: [itemId] };
-      if (atuais.length >= max) return e;
+      // no limite, a mais antiga sai e a nova entra
+      if (atuais.length >= max) return { ...e, [grupoId]: [...atuais.slice(1), itemId] };
       return { ...e, [grupoId]: [...atuais, itemId] };
     });
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-background">
-      <div className="border-b-2 border-border bg-card px-4 py-3">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-2xl font-bold">{produto.nome}</h2>
-            {produto.descricao && (
-              <p className="text-base text-muted-foreground">{produto.descricao}</p>
-            )}
+    <Folha
+      titulo={produto.nome}
+      subtitulo={produto.descricao || undefined}
+      aoFechar={aoFechar}
+      rodape={
+        <div className="flex items-center gap-3.5">
+          <div className="min-w-0 flex-1 pl-1.5">
+            <p className="truncate text-sm text-muted-foreground">
+              {resultado.ok ? resultado.detalhe || produto.nome : resultado.erro}
+            </p>
+            <p className="font-display text-[22px] font-semibold leading-tight">
+              {formatarReal(resultado.ok ? resultado.precoUnitario : produto.preco)}
+            </p>
           </div>
-          <button onClick={aoFechar} className="btn-base border border-border">
-            Fechar
-          </button>
+          {resultado.ok ? (
+            <button
+              onClick={() => aoConfirmar(escolhas, obs)}
+              className="btn-base sombra-sol h-14 bg-accent px-6 text-accent-foreground"
+            >
+              Pôr no pedido
+            </button>
+          ) : (
+            <span className="flex h-14 items-center rounded-full border border-dashed border-tracejado px-5 text-muted-foreground">
+              Pôr no pedido
+            </span>
+          )}
         </div>
-      </div>
-
-      <div className="mx-auto w-full max-w-3xl flex-1 overflow-y-auto px-4 py-4">
+      }
+    >
+      <div className="grid gap-[22px]">
         {produto.opcoes.map((g) => {
+          if (g.itens.length === 0) return null;
           const marcados = escolhas[g.id] ?? [];
+          const acabaram = g.itens.filter((i) => !i.disponivel);
+          // lista curta: o que acabou aparece como pílula tracejada; lista longa: numa linha só
+          const acabouEmLinha = g.itens.length > 5;
           return (
-            <section key={g.id} className="mb-6">
-              <h3 className="text-xl font-bold">{g.nome}</h3>
-              <p className="text-base text-muted-foreground">
-                {g.max === 1
-                  ? g.min
-                    ? "Escolha uma"
-                    : "Opcional"
-                  : `Escolha até ${g.max}${g.precoMistura > 0 ? ` · misturar + ${formatarReal(g.precoMistura)}` : " · misturar sai pelo mesmo preço"}`}
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
+            <section key={g.id}>
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <h3 className="text-lg">{g.nome}</h3>
+                <span className="text-sm text-muted-foreground">
+                  {g.max === 1
+                    ? g.min
+                      ? "escolha uma"
+                      : "opcional"
+                    : `até ${g.max}${g.precoMistura > 0 ? ` · misturar + ${formatarReal(g.precoMistura)}` : " · misturar sai pelo mesmo preço"}`}
+                </span>
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-2">
                 {g.itens.map((i) => {
+                  if (!i.disponivel) {
+                    if (acabouEmLinha) return null;
+                    return (
+                      <span
+                        key={i.id}
+                        className="flex h-12 items-center gap-1.5 rounded-full border border-dashed border-tracejado px-4 text-muted-foreground"
+                      >
+                        {i.nome}
+                        <span className="text-sm font-semibold text-destructive">acabou</span>
+                      </span>
+                    );
+                  }
                   const marcado = marcados.includes(i.id);
                   return (
                     <button
                       key={i.id}
-                      disabled={!i.disponivel}
                       onClick={() => tocar(g.id, i.id, g.max)}
                       aria-pressed={marcado}
-                      className={`btn-base border ${
+                      className={`flex h-12 items-center gap-1.5 rounded-full px-4 ${
                         marcado
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : i.disponivel
-                            ? "border-border bg-card"
-                            : "border-border bg-card opacity-45"
+                          ? "bg-espuma font-semibold text-mar-texto ring-2 ring-inset ring-primary"
+                          : "bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
                       }`}
                     >
+                      {marcado && <IconeOk width={18} height={18} />}
                       {i.nome}
-                      {i.apelido ? (
-                        <span className="ml-1 font-semibold opacity-80">({i.apelido})</span>
-                      ) : null}
-                      {i.preco > 0 ? (
-                        <span className="ml-1 font-semibold opacity-80">
-                          + {formatarReal(i.preco)}
-                        </span>
-                      ) : null}
-                      {!i.disponivel ? <span className="ml-1 font-semibold">· acabou</span> : null}
+                      {i.apelido ? <span className="opacity-80">({i.apelido})</span> : null}
+                      {i.preco > 0 ? <span>+ {formatarReal(i.preco)}</span> : null}
                     </button>
                   );
                 })}
               </div>
+              {acabouEmLinha && acabaram.length > 0 && (
+                <p className="mt-3 text-sm text-muted-foreground">
+                  <span className="font-semibold text-destructive">Acabou hoje:</span>{" "}
+                  {acabaram.map((i) => i.nome.toLowerCase()).join(", ")}.
+                </p>
+              )}
             </section>
           );
         })}
-        <label className="block text-lg font-bold">
-          Observação <span className="font-semibold text-muted-foreground">(opcional)</span>
+        <label className="block">
+          <span className="flex items-baseline gap-2">
+            <span className="font-display text-lg font-semibold">Observação</span>
+            <span className="text-sm text-muted-foreground">opcional</span>
+          </span>
           <input
             value={obs}
             onChange={(e) => setObs(e.target.value.slice(0, MAX_OBS))}
-            placeholder="Ex.: pouco açúcar, sem gelo"
-            className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-3 text-base font-semibold"
+            placeholder="Ex.: pouco açúcar"
+            className="mt-2.5 h-[52px] w-full rounded-[18px] bg-card px-4 text-base shadow-[0_1px_2px_rgba(18,59,82,.08)] outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
           />
         </label>
       </div>
-
-      <div className="border-t-2 border-border bg-card px-4 py-4">
-        <div className="mx-auto flex max-w-3xl items-center gap-3">
-          <div className="min-w-0 flex-1">
-            {resultado.ok ? (
-              <>
-                <p className="text-sm font-semibold text-muted-foreground">
-                  {resultado.detalhe || produto.nome}
-                </p>
-                <p className="text-2xl font-bold">{formatarReal(resultado.precoUnitario)}</p>
-              </>
-            ) : (
-              <p className="text-lg font-semibold">{resultado.erro}</p>
-            )}
-          </div>
-          <button
-            disabled={!resultado.ok}
-            onClick={() => aoConfirmar(escolhas, obs)}
-            className="btn-base bg-accent px-6 text-accent-foreground disabled:opacity-50"
-          >
-            Pôr no pedido
-          </button>
-        </div>
-      </div>
-    </div>
+    </Folha>
   );
 }
 
@@ -246,8 +264,9 @@ export function JanelaEscolhas({
 export function SelosVeg({ produto }: { produto: Produto }) {
   if (!produto.vegano && !produto.vegetariano) return null;
   return (
-    <span className="ml-2 inline-block rounded-full bg-success/15 px-2 py-0.5 align-middle text-sm font-bold text-success">
-      {produto.vegano ? "🌱 vegano" : "🌱 vegetariano"}
+    <span className="inline-flex items-center gap-1 rounded-full bg-pix-claro px-2.5 py-0.5 align-middle text-[13px] font-semibold text-pix-texto">
+      <IconeFolha width={13} height={13} />
+      {produto.vegano ? "vegano" : "vegetariano"}
     </span>
   );
 }
@@ -281,9 +300,9 @@ export function ItensParaLancar({
               <button
                 aria-label={`Tirar um ${l.nome}`}
                 onClick={() => carrinho.tirar(l.chave)}
-                className="btn-base h-10 w-10 border border-border bg-card px-0 text-xl"
+                className="btn-base h-11 w-11 px-0 text-muted-foreground"
               >
-                −
+                <IconeMenos />
               </button>
             </li>
           ))}
@@ -316,9 +335,9 @@ export function ItensParaLancar({
                   <button
                     onClick={() => carrinho.tirarDoProduto(p.id)}
                     aria-label={`Tirar ${p.nome}`}
-                    className="btn-base h-12 w-12 border border-border bg-card text-2xl"
+                    className="btn-base h-12 w-12 bg-sol-claro px-0 text-sol-texto"
                   >
-                    −
+                    <IconeMenos />
                   </button>
                   <span className="w-8 text-center text-lg font-bold">
                     {carrinho.quantidadeDo(p.id)}
@@ -326,9 +345,9 @@ export function ItensParaLancar({
                   <button
                     onClick={() => (comEscolhas(p) ? setEscolhendo(p) : carrinho.adicionar(p))}
                     aria-label={`Adicionar ${p.nome}`}
-                    className="btn-base h-12 w-12 bg-accent text-2xl text-accent-foreground"
+                    className="btn-base h-12 w-12 bg-sol-claro px-0 text-sol-texto"
                   >
-                    +
+                    <IconeMais />
                   </button>
                 </div>
               ))}
@@ -361,30 +380,31 @@ export function combinaBusca(p: Produto, termo: string) {
   return normalizarBusca(`${p.nome} ${p.categoria} ${p.descricao}`).includes(termo);
 }
 
-/** Campo de busca do cardápio. */
+/** Campo de busca do cardápio (pílula branca com lupa). */
 export function BuscaCardapio({ valor, aoMudar }: { valor: string; aoMudar: (v: string) => void }) {
   return (
-    <div className="relative mt-4">
+    <label className="mt-3.5 flex h-[52px] items-center gap-2.5 rounded-full bg-card pl-[18px] pr-1.5 text-muted-foreground shadow-[0_1px_2px_rgba(18,59,82,.06)] focus-within:ring-2 focus-within:ring-inset focus-within:ring-primary">
+      <IconeBusca className="shrink-0" />
       <input
         type="text"
         inputMode="search"
         enterKeyHint="search"
         value={valor}
         onChange={(e) => aoMudar(e.target.value)}
-        placeholder="🔍 Buscar no cardápio"
+        placeholder="Buscar no cardápio"
         aria-label="Buscar no cardápio"
-        className="w-full rounded-xl border border-border bg-card px-3 py-3 text-lg font-semibold"
+        className="h-12 min-w-0 flex-1 bg-transparent text-base text-foreground outline-none"
       />
       {valor && (
         <button
           onClick={() => aoMudar("")}
           aria-label="Limpar busca"
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full px-3 py-1 text-lg font-bold text-muted-foreground"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-foreground"
         >
-          ✕
+          <IconeFechar width={18} height={18} />
         </button>
       )}
-    </div>
+    </label>
   );
 }
 
@@ -407,7 +427,7 @@ export function CampoObs({ obs, aoMudar }: { obs: string; aoMudar: (obs: string)
         }}
         placeholder="Ex.: pouco açúcar, sem gelo"
         aria-label="Observação"
-        className="mt-1 block w-full rounded-lg border border-primary bg-background px-2 py-1 text-base font-semibold"
+        className="mt-1 block w-full rounded-xl bg-card px-3 py-2 text-base ring-2 ring-inset ring-primary outline-none"
       />
     );
   return (
@@ -416,7 +436,7 @@ export function CampoObs({ obs, aoMudar }: { obs: string; aoMudar: (obs: string)
         setTexto(obs);
         setEditando(true);
       }}
-      className="mt-0.5 block text-left text-sm font-semibold text-primary underline-offset-2 hover:underline"
+      className="mt-0.5 block text-left text-sm font-semibold text-mar-texto underline-offset-2 hover:underline"
     >
       {obs ? `Obs: ${obs} · mudar` : "+ observação"}
     </button>
@@ -430,7 +450,7 @@ export function NomeComObs({ nome }: { nome: string }) {
     <>
       {base}
       {obs && (
-        <span className="ml-1 rounded-md bg-accent/20 px-1.5 py-0.5 font-bold text-foreground">
+        <span className="ml-1 rounded-lg bg-obs px-2 py-0.5 font-semibold text-foreground">
           Obs: {obs}
         </span>
       )}

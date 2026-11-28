@@ -891,7 +891,10 @@ export const acaoPainel = createServerFn({ method: "POST" })
             .update({ status: a.status })
             .eq("id", a.pedidoId)
             .eq("barraca_id", bid)
-            .eq("pago", true),
+            // na cozinha entra o que foi pago ou está na conta aberta da mesa
+            // (antes só "pago": pedido na conta ficava parado em "a preparar")
+            .or("pago.eq.true,na_conta.eq.true")
+            .in("status", ["pago", "em_preparo", "pronto", "entregue"]),
         );
         break;
       }

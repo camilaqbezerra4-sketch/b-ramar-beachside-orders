@@ -50,34 +50,52 @@
   --color-ring: var(--ring);
   --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Figtree", ui-sans-serif, system-ui, sans-serif;
-  --shadow-card: 0 1px 2px color-mix(in oklab, var(--primary) 6%, transparent), 0 4px 14px color-mix(in oklab, var(--primary) 5%, transparent);
+  --shadow-card: 0 1px 2px rgba(18, 59, 82, 0.05), 0 8px 24px rgba(18, 59, 82, 0.05);
+  /* tons suaves (fundo clarinho + texto colorido) */
+  --color-espuma: #ddf1f7;
+  --color-mar-texto: #075e80;
+  --color-sol-claro: #ffe9d6;
+  --color-sol-texto: #8a3d05;
+  --color-pix: #13803a;
+  --color-pix-claro: #e0f2e4;
+  --color-pix-texto: #0e6a2f;
+  --color-cartao: #2563b8;
+  --color-cartao-claro: #e3ecfa;
+  --color-cartao-texto: #1d4f96;
+  --color-perigo-claro: #fce5e4;
+  --color-obs: #fff3c4;
+  --color-tracejado: #d9cbb0;
 }
 
 :root {
+  /* BóraMar v2: céu claro que desce até a areia. Cor em tinta, não em tijolo:
+     um único botão cheio por tela, o resto em fundo suave com texto colorido. */
   --radius: 1rem;
-  --background: oklch(0.96 0.022 85);
-  --foreground: oklch(0.26 0.062 252);
-  --card: oklch(0.995 0.006 90);
-  --card-foreground: oklch(0.26 0.062 252);
-  --popover: oklch(0.995 0.006 90);
-  --popover-foreground: oklch(0.26 0.062 252);
-  --primary: oklch(0.32 0.082 254);
-  --primary-foreground: oklch(0.98 0.012 90);
-  --secondary: oklch(0.91 0.035 84);
-  --secondary-foreground: oklch(0.26 0.062 252);
-  --muted: oklch(0.92 0.028 86);
-  --muted-foreground: oklch(0.44 0.032 254);
-  --accent: oklch(0.73 0.155 55);
-  --accent-foreground: oklch(0.22 0.06 254);
-  --destructive: oklch(0.55 0.21 27);
-  --destructive-foreground: oklch(0.98 0.012 90);
-  --success: oklch(0.58 0.16 148);
-  --success-foreground: oklch(0.99 0.01 90);
-  --sand: oklch(0.93 0.03 85);
-  --sand-deep: oklch(0.86 0.045 82);
-  --border: oklch(0.83 0.038 84);
-  --input: oklch(0.83 0.038 84);
-  --ring: oklch(0.73 0.155 55);
+  --background: #fffbf4;
+  --foreground: #17407a;
+  --card: #ffffff;
+  --card-foreground: #17407a;
+  --popover: #ffffff;
+  --popover-foreground: #17407a;
+  /* azul-mar: marca e seleção */
+  --primary: #0b7fab;
+  --primary-foreground: #ffffff;
+  --secondary: #f3eee4;
+  --secondary-foreground: #17407a;
+  --muted: #f3eee4;
+  --muted-foreground: #4f6775;
+  /* sol: a ação principal da tela */
+  --accent: #ff8a3d;
+  --accent-foreground: #17407a;
+  --destructive: #a3191f;
+  --destructive-foreground: #ffffff;
+  --success: #13803a;
+  --success-foreground: #ffffff;
+  --sand: #f3eee4;
+  --sand-deep: #eadfcb;
+  --border: #eadfcb;
+  --input: #d9cbb0;
+  --ring: #0b7fab;
 }
 
 @layer base {
@@ -87,9 +105,12 @@
 
   body {
     background-color: var(--color-background);
+    background-image: linear-gradient(180deg, #e3f3f8 0, #fffbf4 240px);
+    background-repeat: no-repeat;
     color: var(--color-foreground);
     font-family: var(--font-sans);
     font-size: 1.0625rem;
+    line-height: 1.4;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -97,34 +118,89 @@
   h2,
   h3 {
     font-family: var(--font-display);
-    letter-spacing: -0.015em;
+    font-weight: 600;
+    letter-spacing: -0.02em;
   }
 }
 
+/* cartão branco, sem borda, sombra bem suave */
 @utility card-praia {
   background-color: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-2xl);
+  border-radius: 24px;
   box-shadow: var(--shadow-card);
 }
 
+/* botão em pílula */
 @utility btn-base {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  border-radius: var(--radius-xl);
+  border-radius: 999px;
   font-weight: 600;
   font-size: 1.0625rem;
-  padding: 0.9rem 1.15rem;
+  min-height: 48px;
+  padding: 0.6rem 1.15rem;
   transition:
     transform 0.12s ease,
     filter 0.12s ease;
   &:active {
-    transform: translateY(1px);
+    transform: scale(0.97);
   }
   &:disabled {
     opacity: 0.45;
+  }
+}
+
+/* sombra do botão cheio de sol */
+@utility sombra-sol {
+  box-shadow: 0 8px 20px rgba(255, 138, 61, 0.35);
+}
+@utility sombra-pix {
+  box-shadow: 0 8px 20px rgba(19, 128, 58, 0.28);
+}
+
+/* folha que sobe por cima da tela (escolhas, pedido, Pix, mesa) */
+@keyframes bm-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes bm-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes bm-pop {
+  from {
+    transform: scale(0.92);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@utility sobe {
+  animation: bm-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@utility aparece {
+  animation: bm-fade 0.2s;
+}
+@utility surge {
+  animation: bm-pop 0.25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sobe,
+  .aparece,
+  .surge {
+    animation: none;
   }
 }
 
@@ -141,4 +217,3 @@
 @utility destaque-novo {
   animation: pulso-novo 1.6s ease-out 3;
 }
-

@@ -86,7 +86,7 @@ function GarcomPage() {
       <main className="mx-auto max-w-xl px-4 pb-16 pt-5">
         <button
           onClick={() => setLancando(true)}
-          className="btn-base w-full bg-accent text-accent-foreground"
+          className="btn-base sombra-sol w-full bg-accent text-accent-foreground"
         >
           Lançar pedido
         </button>
@@ -124,7 +124,7 @@ function GarcomPage() {
               </div>
               <button
                 onClick={() => void atualizarStatus(p.id, "entregue")}
-                className="btn-base bg-primary text-primary-foreground"
+                className="btn-base bg-espuma text-mar-texto"
               >
                 Levou? Toque aqui
               </button>
@@ -153,7 +153,7 @@ function GarcomPage() {
 
     return (
       <>
-        <h1 className="text-3xl font-bold">Lançar pedido</h1>
+        <h1 className="text-[30px] leading-tight">Lançar pedido</h1>
         <div className="mt-4 grid gap-3">
           <select
             value={mesaId}
@@ -228,11 +228,14 @@ function GarcomPage() {
               }
               aoFechar();
             }}
-            className="btn-base bg-primary text-primary-foreground disabled:opacity-50"
+            className="btn-base bg-espuma text-mar-texto disabled:opacity-50"
           >
             {enviando ? "Enviando…" : "Enviar pedido"}
           </button>
-          <button onClick={aoFechar} className="btn-base border border-border bg-card">
+          <button
+            onClick={aoFechar}
+            className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
+          >
             Cancelar
           </button>
         </div>

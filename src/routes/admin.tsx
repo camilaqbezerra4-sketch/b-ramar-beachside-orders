@@ -81,7 +81,7 @@ function AdminPage() {
       <div className="min-h-screen">
         <AppHeader subtitulo="Administração" />
         <main className="mx-auto max-w-3xl px-4 pt-8">
-          <h1 className="text-3xl font-bold">Área de administração</h1>
+          <h1 className="text-[30px] leading-tight">Área de administração</h1>
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -106,8 +106,8 @@ function AdminPage() {
               className="w-full rounded-2xl border border-border bg-card px-4 py-4 text-xl font-semibold"
             />
             {erro && <p className="text-lg font-semibold text-destructive">Senha incorreta.</p>}
-            <button className="btn-base bg-primary text-primary-foreground">Entrar</button>
-            <Link to="/" className="btn-base border border-border bg-card">
+            <button className="btn-base bg-espuma text-mar-texto">Entrar</button>
+            <Link to="/" className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]">
               Voltar ao início
             </Link>
           </form>
@@ -133,13 +133,13 @@ function AdminPage() {
       <AppHeader subtitulo="Administração" />
       <main className="mx-auto max-w-3xl px-4 pt-6">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="flex-1 text-3xl font-bold">Barracas</h1>
+          <h1 className="flex-1 text-[30px] leading-tight">Barracas</h1>
           <button
             onClick={async () => {
               await sairAdmin();
               setLiberado(false);
             }}
-            className="btn-base border border-border bg-card"
+            className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
           >
             Sair
           </button>
@@ -154,25 +154,27 @@ function AdminPage() {
                   /{b.slug} · {b.mesas} mesas · {b.cidade}
                 </span>
               </div>
-              {!b.ativa && <p className="mt-1 text-lg font-semibold text-destructive">Desativada</p>}
+              {!b.ativa && (
+                <p className="mt-1 text-lg font-semibold text-destructive">Desativada</p>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   onClick={() => setSelecionada(b)}
-                  className="btn-base bg-primary text-primary-foreground"
+                  className="btn-base bg-espuma text-mar-texto"
                 >
                   Gerenciar
                 </button>
                 <Link
                   to="/$slug/qrcodes"
                   params={{ slug: b.slug }}
-                  className="btn-base border border-border bg-card"
+                  className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
                 >
                   QR Codes
                 </Link>
                 <Link
                   to="/$slug/painel"
                   params={{ slug: b.slug }}
-                  className="btn-base border border-border bg-card"
+                  className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
                 >
                   Abrir painel
                 </Link>
@@ -183,7 +185,7 @@ function AdminPage() {
                     });
                     await recarregar();
                   }}
-                  className="btn-base border border-border bg-card"
+                  className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
                 >
                   {b.ativa ? "Desativar" : "Reativar"}
                 </button>
@@ -196,7 +198,7 @@ function AdminPage() {
         <NovaBarraca aoCriar={recarregar} />
 
         <div className="mt-8">
-          <Link to="/" className="btn-base border border-border bg-card">
+          <Link to="/" className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]">
             Voltar ao início
           </Link>
         </div>
@@ -346,10 +348,10 @@ function GerenciarBarraca({
       <AppHeader subtitulo="Administração" />
       <main className="mx-auto max-w-3xl px-4 pt-6">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="flex-1 text-3xl font-bold">{barraca.nome}</h1>
+          <h1 className="flex-1 text-[30px] leading-tight">{barraca.nome}</h1>
           <button
             onClick={() => void aoVoltar()}
-            className="btn-base border border-border bg-card"
+            className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
           >
             Voltar às barracas
           </button>
@@ -514,7 +516,7 @@ function EditarDados({ barraca }: { barraca: BarracaAdmin }) {
           if (r.ok) setSalvo(true);
           else setErro(r.erro);
         }}
-        className="btn-base bg-primary text-primary-foreground disabled:opacity-50"
+        className="btn-base bg-espuma text-mar-texto disabled:opacity-50"
       >
         Salvar
       </button>
@@ -588,10 +590,11 @@ function ImportarCardapio({ barracaId }: { barracaId: string }) {
         <button
           type="button"
           onClick={() => {
-            if (texto.trim() && !window.confirm("Trocar o texto atual pelo modelo de Recife?")) return;
+            if (texto.trim() && !window.confirm("Trocar o texto atual pelo modelo de Recife?"))
+              return;
             setTexto(MODELO_RECIFE);
           }}
-          className="btn-base border border-border bg-card"
+          className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
         >
           Usar modelo de barraca de Recife
         </button>
@@ -663,7 +666,7 @@ function ImportarCardapio({ barracaId }: { barracaId: string }) {
               />
               <button
                 onClick={() => setLinhas((atual) => atual!.filter((_, j) => j !== i))}
-                className="btn-base border border-border bg-card text-destructive"
+                className="btn-base bg-perigo-claro text-destructive"
               >
                 Tirar
               </button>
@@ -703,7 +706,10 @@ function ImportarCardapio({ barracaId }: { barracaId: string }) {
         >
           Salvar no cardápio
         </button>
-        <button onClick={() => setLinhas(null)} className="btn-base border border-border bg-card">
+        <button
+          onClick={() => setLinhas(null)}
+          className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
+        >
           Voltar e editar o texto
         </button>
       </div>
@@ -744,7 +750,7 @@ function BlocoLinks({ barraca }: { barraca: BarracaAdmin }) {
                     setCopiado("");
                   }
                 }}
-                className="btn-base border border-border bg-card"
+                className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
               >
                 {copiado === url ? "Copiado!" : "Copiar"}
               </button>
@@ -752,7 +758,7 @@ function BlocoLinks({ barraca }: { barraca: BarracaAdmin }) {
                 href={url}
                 target="_blank"
                 rel="noreferrer"
-                className="btn-base border border-border bg-card"
+                className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
               >
                 Abrir em nova aba
               </a>

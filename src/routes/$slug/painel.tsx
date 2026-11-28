@@ -2,7 +2,24 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import QRCode from "qrcode";
 import { AppHeader } from "@/components/AppHeader";
-import { SuporteWhatsApp } from "@/components/SuporteWhatsApp";
+import { Folha } from "@/components/Folha";
+import {
+  IconeBaixar,
+  IconeCartao,
+  IconeDinheiro,
+  IconeGrafico,
+  IconeGuardaSol,
+  IconeMais,
+  IconeMenos as IconeMenosAjuda,
+  IconeMenu,
+  IconeOk,
+  IconePanela,
+  IconePix,
+  IconeQr,
+  IconeRelogio,
+  IconeSom,
+  IconeTrocar,
+} from "@/components/Icones";
 import { AbaCardapio, AbaEquipe } from "@/components/GestaoBarraca";
 import { TelaPin } from "@/components/PortaoPin";
 import { ItensParaLancar, NomeComObs, useCarrinho } from "@/components/Escolhas";
@@ -46,8 +63,9 @@ export const Route = createFileRoute("/$slug/painel")({
   component: PainelPage,
 });
 
-type Aba =
-  "caixa" | "cozinha" | "cardapio" | "equipe" | "mesas" | "resultados" | "historico" | "ajuda";
+/** Áreas da barra de baixo; Cardápio, Equipe, Histórico e Ajuda ficam em "Mais". */
+type Aba = "caixa" | "cozinha" | "mesas" | "resultados" | "mais";
+type AbaMais = "cardapio" | "equipe" | "historico" | "ajuda";
 
 const MINUTO = 60000;
 const JANELA_RODADA = 5 * MINUTO;
@@ -131,24 +149,12 @@ function minutosDesde(iso: string) {
   return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / MINUTO));
 }
 
-/** Marcador de grupo da mesa mostrado no Caixa e na Cozinha. */
-function MarcadorGrupo({ novo }: { novo: boolean }) {
-  return (
-    <span
-      className={`rounded-full px-3 py-1 text-sm font-bold ${
-        novo ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground"
-      }`}
-    >
-      {novo ? "grupo novo" : "mesmo grupo"}
-    </span>
-  );
-}
-
 function PainelPage() {
   const { slug } = Route.useParams();
   const dados = useDados(slug);
   const { barraca, mesas, garcons, produtos, pedidos, liberacoes, servicos } = dados;
   const [aba, setAba] = useState<Aba>("caixa");
+  const [mais, setMais] = useState<AbaMais>("cardapio");
   const [lancando, setLancando] = useState(false);
   const [fechando, setFechando] = useState<string | null>(null);
   const [somAtivo, setSomAtivo] = useState(false);
@@ -157,14 +163,37 @@ function PainelPage() {
   const pagosConhecidos = useRef<string[] | null>(null);
   const prontoDesde = useRef<Record<string, number>>({});
 
+  // som: qualquer toque na tela já libera (o navegador exige um toque)
+  useEffect(() => {
+    if (somAtivo) return;
+    const ligar = () => {
+      if (liberarAudio()) setSomAtivo(true);
+    };
+    window.addEventListener("pointerdown", ligar, { once: true });
+    return () => window.removeEventListener("pointerdown", ligar);
+  }, [somAtivo]);
+
   // relógio para os tempos de espera e a expiração automática
   useEffect(() => {
     const t = setInterval(() => forcarRelogio((n) => n + 1), 15000);
     return () => clearInterval(t);
   }, []);
 
+  // volta ao topo ao trocar de área
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [aba]);
+
   const pendentesCaixa = useMemo(
-    () => pedidos.filter((p) => !p.pago && p.status === "novo"),
+    () =>
+      pedidos
+        .filter((p) => !p.pago && p.status === "novo")
+        // quem avisou que pagou (precisa conferir) sobe; depois, o mais antigo
+        .sort((a, b) => {
+          const avisouA = a.fechamento_solicitado_em ? 0 : 1;
+          const avisouB = b.fechamento_solicitado_em ? 0 : 1;
+          return avisouA - avisouB || a.criado_em.localeCompare(b.criado_em);
+        }),
     [pedidos],
   );
 
@@ -249,24 +278,21 @@ function PainelPage() {
     }
   }, [rodadas]);
 
-  const ordenar = (lista: Rodada[]) => {
-    const comAlerta = (r: Rodada) => r.pedidos.some((p) => alertas.includes(p.id));
-    return [...lista].sort((a, b) => {
-      if (comAlerta(a) !== comAlerta(b)) return comAlerta(a) ? -1 : 1;
-      const ua = Math.max(...a.pedidos.map(instantePago));
-      const ub = Math.max(...b.pedidos.map(instantePago));
-      return ub - ua;
-    });
-  };
-
+  // fila da cozinha: prontos em cima (o garçom precisa levar), depois em preparo,
+  // depois o que ainda não começou; em cada grupo, o mais antigo primeiro
   const estaPronta = (r: Rodada) => r.prontos.length > 0 && r.emPreparo.length === 0;
-  const prontas = ordenar(rodadas.filter(estaPronta));
-  const emAndamento = ordenar(rodadas.filter((r) => !estaPronta(r)));
+  const etapa = (r: Rodada) => (estaPronta(r) ? 0 : r.emPreparo.length ? 1 : 2);
+  const fila = [...rodadas].sort(
+    (a, b) =>
+      etapa(a) - etapa(b) ||
+      Math.min(...a.pedidos.map(instantePago)) - Math.min(...b.pedidos.map(instantePago)),
+  );
+  const aPreparar = rodadas.filter((r) => etapa(r) === 2).length;
 
   if (!dados.pronto) {
     return (
       <div className="min-h-screen">
-        <AppHeader subtitulo="Painel" />
+        <AppHeader linha2="Painel" />
         <p className="mx-auto max-w-3xl px-4 pt-8 text-xl font-semibold">Carregando os pedidos…</p>
       </div>
     );
@@ -275,7 +301,7 @@ function PainelPage() {
   if (!dados.existe) {
     return (
       <div className="min-h-screen">
-        <AppHeader subtitulo="Painel" />
+        <AppHeader />
         <p className="mx-auto max-w-3xl px-4 pt-8 text-xl font-semibold">Barraca não encontrada.</p>
       </div>
     );
@@ -285,18 +311,12 @@ function PainelPage() {
     return <TelaPin slug={slug} titulo="Painel da Barraca" subtitulo="Painel" />;
   }
 
-  const abas: Array<{ id: Aba; rotulo: string }> = [
-    {
-      id: "caixa",
-      rotulo: pendentesCaixa.length ? `Caixa (${pendentesCaixa.length})` : "Caixa",
-    },
-    { id: "cozinha", rotulo: "Cozinha" },
-    { id: "cardapio", rotulo: "Cardápio" },
-    { id: "equipe", rotulo: "Equipe" },
-    { id: "mesas", rotulo: "Mesas" },
-    { id: "resultados", rotulo: "Resultados" },
-    { id: "historico", rotulo: "Histórico" },
-    { id: "ajuda", rotulo: "Ajuda" },
+  const abas: Array<{ id: Aba; rotulo: string; icone: ReactNode; contador: number }> = [
+    { id: "caixa", rotulo: "Caixa", icone: <IconeDinheiro />, contador: pendentesCaixa.length },
+    { id: "cozinha", rotulo: "Cozinha", icone: <IconePanela />, contador: aPreparar },
+    { id: "mesas", rotulo: "Mesas", icone: <IconeGuardaSol />, contador: 0 },
+    { id: "resultados", rotulo: "Resultados", icone: <IconeGrafico />, contador: 0 },
+    { id: "mais", rotulo: "Mais", icone: <IconeMenu />, contador: 0 },
   ];
 
   const cardRodada = (r: Rodada) => (
@@ -315,168 +335,92 @@ function PainelPage() {
     <div className="min-h-screen pb-28">
       <AppHeader
         titulo={barraca.nome}
-        subtitulo="Painel"
+        linha2="Painel"
         acao={
           <button
             onClick={() => void sairDoPainel(slug)}
-            className="rounded-full bg-primary-foreground/15 px-3 py-1 text-sm font-semibold"
+            className="h-11 px-3.5 text-sm font-semibold text-muted-foreground"
           >
             Sair
           </button>
         }
       />
 
-      {aba === "cozinha" && !somAtivo && (
-        <div className="sticky top-[60px] z-40 border-b-2 border-border bg-accent px-4 py-3 text-accent-foreground">
-          <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3">
-            <p className="flex-1 text-lg font-bold">
-              Som desativado: você não vai ouvir os itens novos.
-            </p>
-            <button
-              onClick={() => {
-                if (liberarAudio()) {
-                  tocarSino();
-                  setSomAtivo(true);
-                }
-              }}
-              className="btn-base bg-primary px-6 py-4 text-xl text-primary-foreground"
-            >
-              Ativar som
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className="sticky top-[60px] z-30 border-b-2 border-border bg-background">
-        <div className="mx-auto flex max-w-3xl gap-2 overflow-x-auto px-4 py-3">
-          {abas.map((a) => (
-            <button
-              key={a.id}
-              onClick={() => setAba(a.id)}
-              className={`btn-base shrink-0 border ${
-                aba === a.id
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card"
-              }`}
-            >
-              {a.rotulo}
-            </button>
-          ))}
-        </div>
-      </div>
-
       <main className="mx-auto max-w-3xl px-4 pt-5">
         {aba === "caixa" && (
-          <>
+          <div className="grid gap-[22px]">
             <div className="flex items-center justify-between gap-3">
-              <h1 className="text-3xl font-bold">Caixa</h1>
+              <h1 className="text-[30px] leading-tight">Caixa</h1>
               <button
                 onClick={() => setLancando(true)}
-                className="btn-base bg-accent text-accent-foreground"
+                className="btn-base shadow-[0_6px_16px_rgba(255,138,61,.32)] bg-accent text-accent-foreground"
               >
+                <IconeMais width={18} height={18} />
                 Lançar pedido
               </button>
             </div>
 
-            {contasAbertas.length > 0 && (
-              <section className="mt-5">
-                <h2 className="text-2xl font-bold">Contas abertas</h2>
-                <p className="text-base text-muted-foreground">
-                  Mesas que vão pagar no final. De olho na saída 👀
+            <section className="grid gap-2.5">
+              <div>
+                <h2 className="text-lg">Aguardando pagamento</h2>
+                <p className="text-sm text-muted-foreground">
+                  {pendentesCaixa.length
+                    ? `${pendentesCaixa.length} pedido(s). Depois de 10 minutos o pedido expira sozinho.`
+                    : "Nada pendente agora."}
                 </p>
-                <div className="mt-3 grid gap-3">
-                  {contasAbertas.map((c) => (
-                    <article key={c.mesa.id} className="card-praia border-accent p-4">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <h3 className="text-2xl font-bold">Mesa {c.mesa.numero}</h3>
-                        <span className="text-2xl font-bold">{formatarReal(c.emAberto)}</span>
-                      </div>
-                      <p className="text-base text-muted-foreground">
-                        na conta desde {c.contaDesde ? horaCurta(c.contaDesde) : "—"}
-                        {c.servicoPendente > 0
-                          ? ` · serviço ${formatarReal(c.servicoPendente)}`
-                          : ""}
-                      </p>
-                      {c.fechamentoSolicitado && (
-                        <p className="mt-2 rounded-xl bg-success/15 p-2 text-lg font-semibold">
-                          Avisou que pagou no Pix. Confere no banco 👍
-                        </p>
-                      )}
-                      <button
-                        onClick={() => setFechando(c.mesa.id)}
-                        className="btn-base mt-3 bg-primary text-primary-foreground"
-                      >
-                        Fechar conta
-                      </button>
-                    </article>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            <h2 className="mt-6 text-2xl font-bold">Aguardando pagamento</h2>
-            <p className="mt-1 text-base text-muted-foreground">
-              {pendentesCaixa.length} pedido(s). Depois de 10 minutos o pedido expira sozinho.
-            </p>
-
-            <div className="mt-4 grid gap-3">
+              </div>
               {pendentesCaixa.map((p) => (
-                <article
-                  key={p.id}
-                  className={`card-praia p-4 ${p.na_conta ? "border-accent" : ""}`}
-                >
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h2 className="flex flex-wrap items-center gap-2 text-2xl font-bold">
-                      Mesa {nomeMesa(p.mesa_id)}
-                      {p.na_conta ? (
-                        <span className="rounded-full bg-accent px-3 py-1 text-sm font-bold text-accent-foreground">
-                          quer abrir conta
-                        </span>
-                      ) : (
-                        <MarcadorGrupo novo={abreGrupo(p, pedidos, liberacoes)} />
-                      )}
-                      {!p.na_conta && p.forma_pagamento === "cartao" && (
-                        <span className="rounded-full bg-accent px-3 py-1 text-sm font-bold text-accent-foreground">
-                          aguardando cartão
-                        </span>
-                      )}
-                      {!p.na_conta &&
-                        p.forma_pagamento === "pix" &&
-                        (p.fechamento_solicitado_em ? (
-                          <span className="rounded-full bg-success px-3 py-1 text-sm font-bold text-success-foreground">
-                            pagou no Pix · confira
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-primary px-3 py-1 text-sm font-bold text-primary-foreground">
-                            Pix
-                          </span>
-                        ))}
-                    </h2>
-                    <span className="text-base text-muted-foreground">
-                      há {minutosDesde(p.criado_em)} min · Garçom: {nomeGarcom(p.garcom_id)}
+                <article key={p.id} className="card-praia surge grid gap-2.5 p-4">
+                  <div className="flex items-center gap-2">
+                    <h3 className="flex-1 text-2xl leading-none">Mesa {nomeMesa(p.mesa_id)}</h3>
+                    {!p.na_conta && abreGrupo(p, pedidos, liberacoes) && <SeloGrupoNovo />}
+                    <span className="font-display text-xl font-semibold">
+                      {formatarReal(p.total)}
                     </span>
                   </div>
-                  <p className="mt-2 text-lg font-semibold">
-                    {p.itens.map((i) => `${i.quantidade}× ${i.nome_produto}`).join(", ")}
-                  </p>
-                  <p className="mt-2 text-xl font-bold">{formatarReal(p.total)}</p>
-                  {p.na_conta && (
-                    <p className="mt-1 text-base text-muted-foreground">
-                      Tem gente na Mesa {nomeMesa(p.mesa_id)}? Então é só abrir a conta.
+                  {p.na_conta ? (
+                    <p className="flex items-center gap-1.5 text-[15px] font-semibold text-sol-texto">
+                      <IconeRelogio width={18} height={18} />
+                      Quer abrir conta · paga no final
+                    </p>
+                  ) : p.forma_pagamento === "cartao" ? (
+                    <p className="flex items-center gap-1.5 text-[15px] font-semibold text-cartao-texto">
+                      <IconeCartao width={18} height={18} />
+                      Cartão: levar a maquininha
+                    </p>
+                  ) : p.fechamento_solicitado_em ? (
+                    <p className="flex items-center gap-1.5 text-[15px] font-semibold text-pix-texto">
+                      <IconePix width={18} height={18} />
+                      Diz que pagou no Pix · confira
+                    </p>
+                  ) : (
+                    <p className="flex items-center gap-1.5 text-[15px] text-muted-foreground">
+                      <IconePix width={18} height={18} />
+                      Pix · esperando o cliente pagar
                     </p>
                   )}
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <ul className="text-base">
+                    {p.itens.map((i) => (
+                      <li key={i.id}>
+                        {i.quantidade}× <NomeComObs nome={i.nome_produto} />
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-sm text-muted-foreground">
+                    há {minutosDesde(p.criado_em)} min · Garçom: {nomeGarcom(p.garcom_id)}
+                  </p>
+                  <div className="flex gap-2">
                     {p.na_conta ? (
                       <>
                         <button
                           onClick={() => abrirConta(p.id)}
-                          className="btn-base bg-success text-success-foreground"
+                          className="btn-base h-[52px] flex-1 bg-success text-success-foreground"
                         >
                           Abrir conta
                         </button>
                         <button
                           onClick={() => recusarConta(p.id)}
-                          className="btn-base border border-border bg-card"
+                          className="btn-base h-[52px] bg-perigo-claro px-4 text-destructive"
                         >
                           Recusar
                         </button>
@@ -485,7 +429,7 @@ function PainelPage() {
                       <>
                         <button
                           onClick={() => confirmarPagamento(p.id)}
-                          className="btn-base bg-success text-success-foreground"
+                          className="btn-base h-[52px] flex-1 bg-success text-success-foreground"
                         >
                           {p.forma_pagamento === "cartao"
                             ? "Recebi no cartão"
@@ -493,7 +437,7 @@ function PainelPage() {
                         </button>
                         <button
                           onClick={() => encerrarPedido(p.id, "cancelado")}
-                          className="btn-base border border-border bg-card"
+                          className="btn-base h-[52px] bg-perigo-claro px-4 text-destructive"
                         >
                           Cancelar
                         </button>
@@ -502,83 +446,211 @@ function PainelPage() {
                   </div>
                 </article>
               ))}
+            </section>
 
-              {pendentesCaixa.length === 0 && (
-                <p className="text-lg text-muted-foreground">Nada esperando por aqui. 🌊</p>
-              )}
-            </div>
-
-            {servicosAReceber.length > 0 && (
-              <section className="mt-6">
-                <h2 className="text-2xl font-bold">Serviço a receber</h2>
-                <p className="text-base text-muted-foreground">
-                  Mesas que já pagaram o consumo e ainda não deixaram o serviço.
-                </p>
-                <div className="mt-3 grid gap-3">
-                  {servicosAReceber.map((c) => (
-                    <article key={c.mesa.id} className="card-praia flex items-center gap-3 p-4">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xl font-bold">Mesa {c.mesa.numero}</p>
-                        <p className="text-base text-muted-foreground">
-                          consumo {formatarReal(c.consumo)} · serviço{" "}
-                          <strong>{formatarReal(c.servicoPendente)}</strong>
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => setFechando(c.mesa.id)}
-                        className="btn-base bg-accent text-accent-foreground"
-                      >
-                        Cobrar
-                      </button>
-                    </article>
-                  ))}
+            {contasAbertas.length > 0 && (
+              <section className="grid gap-2.5">
+                <div>
+                  <h2 className="text-lg">Contas abertas</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Mesas que vão pagar no final. De olho na saída.
+                  </p>
                 </div>
+                {contasAbertas.map((c) => (
+                  <article key={c.mesa.id} className="card-praia grid gap-2.5 p-4">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h3 className="text-2xl leading-none">Mesa {c.mesa.numero}</h3>
+                      <span className="font-display text-xl font-semibold">
+                        {formatarReal(c.emAberto)}
+                      </span>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      na conta desde {c.contaDesde ? horaCurta(c.contaDesde) : "—"}
+                      {c.servicoPendente > 0 ? ` · serviço ${formatarReal(c.servicoPendente)}` : ""}
+                    </p>
+                    {c.fechamentoSolicitado && (
+                      <p className="flex items-center gap-1.5 text-[15px] font-semibold text-pix-texto">
+                        <IconePix width={18} height={18} />
+                        Avisou que pagou no Pix · confira no banco
+                      </p>
+                    )}
+                    <button
+                      onClick={() => setFechando(c.mesa.id)}
+                      className="btn-base h-[52px] bg-espuma text-mar-texto"
+                    >
+                      Fechar conta
+                    </button>
+                  </article>
+                ))}
               </section>
             )}
-          </>
+
+            {servicosAReceber.length > 0 && (
+              <section className="grid gap-2.5">
+                <div>
+                  <h2 className="text-lg">Serviço a receber</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Mesas que já pagaram o consumo e ainda não deixaram o serviço.
+                  </p>
+                </div>
+                {servicosAReceber.map((c) => (
+                  <article key={c.mesa.id} className="card-praia flex items-center gap-3 p-4">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-xl leading-tight">Mesa {c.mesa.numero}</h3>
+                      <p className="text-sm text-muted-foreground">
+                        consumo {formatarReal(c.consumo)} · serviço{" "}
+                        <strong className="text-foreground">
+                          {formatarReal(c.servicoPendente)}
+                        </strong>
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => setFechando(c.mesa.id)}
+                      className="btn-base bg-sol-claro text-sol-texto"
+                    >
+                      Cobrar
+                    </button>
+                  </article>
+                ))}
+              </section>
+            )}
+          </div>
         )}
 
         {aba === "cozinha" && (
-          <>
-            <h1 className="text-3xl font-bold">Cozinha</h1>
-            <p className="mt-1 text-base text-muted-foreground">
-              Só aparece aqui o que pode ser preparado: o que já foi pago e o que está na conta.
-            </p>
-
-            {prontas.length > 0 && (
-              <section className="mt-4">
-                <h2 className="text-2xl font-bold">Prontos pra entregar</h2>
-                <div className="mt-3 grid gap-4">{prontas.map(cardRodada)}</div>
-              </section>
-            )}
-
-            <div className="mt-4 grid gap-4">
-              {emAndamento.map(cardRodada)}
-              {rodadas.length === 0 && (
-                <p className="text-lg text-muted-foreground">Nada para preparar agora.</p>
-              )}
+          <div className="grid gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <h1 className="text-[30px] leading-tight">Cozinha</h1>
+              <span className="text-sm text-muted-foreground">
+                {aPreparar ? `${aPreparar} a preparar` : "Só o que já pode sair"}
+              </span>
             </div>
-          </>
+            {!somAtivo && (
+              <div className="flex items-center gap-2.5 rounded-[20px] bg-sol-claro py-2 pl-4 pr-2 text-sol-texto">
+                <p className="flex-1 text-[15px] font-semibold">
+                  Som desligado: pedido novo chega sem aviso.
+                </p>
+                <button
+                  onClick={() => {
+                    if (liberarAudio()) {
+                      tocarSino();
+                      setSomAtivo(true);
+                    }
+                  }}
+                  className="btn-base whitespace-nowrap bg-card px-4"
+                >
+                  <IconeSom width={18} height={18} />
+                  Ativar som
+                </button>
+              </div>
+            )}
+            <div className="grid gap-3 md:grid-cols-2">{fila.map(cardRodada)}</div>
+            {rodadas.length === 0 && (
+              <p className="py-12 text-center text-muted-foreground">
+                Tudo entregue. Bora descansar um minutinho.
+              </p>
+            )}
+          </div>
         )}
 
-        {aba === "cardapio" && <AbaCardapio produtos={produtos} />}
-        {aba === "equipe" && <AbaEquipe />}
         {aba === "mesas" && <AbaMesas slug={slug} aoFecharConta={setFechando} />}
         {aba === "resultados" && <AbaResultados />}
-        {aba === "historico" && <AbaHistorico />}
-        {aba === "ajuda" && <AbaAjuda whatsapp={barraca.whatsapp_suporte} />}
 
-        <div className="mt-8">
-          <Link to="/" className="btn-base border border-border bg-card">
-            Voltar ao início
-          </Link>
-        </div>
+        {aba === "mais" && (
+          <div className="grid gap-4">
+            <h1 className="text-[30px] leading-tight">Mais</h1>
+            <Segmentos
+              valor={mais}
+              aoMudar={setMais}
+              opcoes={[
+                ["cardapio", "Cardápio"],
+                ["equipe", "Equipe"],
+                ["historico", "Histórico"],
+                ["ajuda", "Ajuda"],
+              ]}
+            />
+            <div>
+              {mais === "cardapio" && <AbaCardapio produtos={produtos} />}
+              {mais === "equipe" && <AbaEquipe />}
+              {mais === "historico" && <AbaHistorico />}
+              {mais === "ajuda" && <AbaAjuda whatsapp={barraca.whatsapp_suporte} />}
+            </div>
+          </div>
+        )}
       </main>
+
+      <nav
+        aria-label="Áreas do painel"
+        className="fixed inset-x-3 bottom-3 z-40 mx-auto flex h-[68px] max-w-[560px] items-center gap-0.5 rounded-full bg-white/90 p-1.5 shadow-[0_10px_30px_rgba(18,59,82,.14)] backdrop-blur-md"
+      >
+        {abas.map((a) =>
+          aba === a.id ? (
+            <button
+              key={a.id}
+              aria-current="page"
+              className="flex h-14 flex-[2] items-center justify-center gap-1.5 rounded-full bg-espuma text-sm font-semibold text-mar-texto"
+            >
+              {a.icone}
+              {a.rotulo}
+            </button>
+          ) : (
+            <button
+              key={a.id}
+              onClick={() => setAba(a.id)}
+              aria-label={a.contador ? `${a.rotulo} (${a.contador})` : a.rotulo}
+              className="relative flex h-14 flex-1 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+            >
+              {a.icone}
+              {a.contador > 0 && (
+                <span className="surge absolute left-1/2 top-1.5 ml-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[13px] font-semibold text-accent-foreground">
+                  {a.contador}
+                </span>
+              )}
+            </button>
+          ),
+        )}
+      </nav>
 
       {lancando && <LancarPedido aoFechar={() => setLancando(false)} />}
       {fechando && <FecharMesa mesaId={fechando} aoFechar={() => setFechando(null)} />}
-      <SuporteWhatsApp numero={barraca.whatsapp_suporte} />
     </div>
+  );
+}
+
+/** Controle de segmentos em pílula (Hoje | 7 dias…, Cardápio | Equipe…). */
+function Segmentos<T extends string>({
+  valor,
+  aoMudar,
+  opcoes,
+}: {
+  valor: T;
+  aoMudar: (v: T) => void;
+  opcoes: Array<[T, string]>;
+}) {
+  return (
+    <div className="flex rounded-full bg-card p-1" role="tablist">
+      {opcoes.map(([id, rotulo]) => (
+        <button
+          key={id}
+          role="tab"
+          aria-selected={valor === id}
+          onClick={() => aoMudar(id)}
+          className={`flex h-11 flex-1 items-center justify-center rounded-full px-1 text-[15px] ${
+            valor === id ? "bg-espuma font-semibold text-mar-texto" : "text-muted-foreground"
+          }`}
+        >
+          {rotulo}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function SeloGrupoNovo() {
+  return (
+    <span className="rounded-full bg-sol-claro px-2.5 py-1 text-[13px] font-semibold text-sol-texto">
+      grupo novo
+    </span>
   );
 }
 
@@ -603,6 +675,7 @@ function CardRodada({
   const pronta = rodada.prontos.length > 0 && rodada.emPreparo.length === 0;
   const esperaPronto = prontoDesde ? Math.floor((Date.now() - prontoDesde) / MINUTO) : 0;
   const atrasado = pronta && prontoDesde ? Date.now() - prontoDesde > LIMITE_PRONTO : false;
+  const desde = Math.min(...rodada.pedidos.map(instantePago));
 
   const somar = (lista: Pedido[]) => {
     const mapa = new Map<string, { nome: string; qtd: number }>();
@@ -621,6 +694,10 @@ function CardRodada({
   const itens = somar(rodada.pedidos);
   const itensNovos = somar(novos);
   const total = rodada.pedidos.reduce((s, p) => s + p.total, 0);
+  const garcom = garcomDe(
+    [...rodada.pedidos].reverse().find((p) => p.garcom_id)?.garcom_id ?? null,
+  );
+  const naConta = rodada.pedidos.some((p) => p.na_conta && !p.pago);
 
   async function iniciarPreparo() {
     for (const p of rodada.aguardando) await atualizarStatus(p.id, "em_preparo");
@@ -636,104 +713,86 @@ function CardRodada({
   return (
     <article
       onClick={aoTocar}
-      className={`card-praia p-4 ${pronta ? "border-success bg-success/15" : ""} ${
-        emAlerta.length || atrasado ? "destaque-novo border-accent" : ""
+      className={`card-praia grid gap-2.5 p-4 ${
+        emAlerta.length || atrasado ? "destaque-novo ring-2 ring-accent" : ""
       }`}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="flex flex-wrap items-center gap-2 text-2xl font-bold">
-          Mesa {rodada.numeroMesa}
-          <MarcadorGrupo novo={grupoNovo} />
-          {rodada.numero > 1 && (
-            <span className="rounded-full bg-primary px-3 py-1 text-sm font-bold text-primary-foreground">
-              {rodada.numero}ª rodada
-            </span>
-          )}
-        </h2>
-        <span
-          className={`rounded-full px-3 py-1 text-sm font-bold ${
-            pronta
-              ? "bg-success text-success-foreground"
-              : rodada.emPreparo.length
-                ? "bg-primary/10 text-primary"
-                : "bg-muted text-foreground"
-          }`}
-        >
-          {pronta
-            ? "Pronto"
-            : rodada.emPreparo.length
-              ? "Em preparo"
-              : rodada.pedidos.every((p) => p.pago)
-                ? "Pago, a preparar"
-                : "A preparar"}
-        </span>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="flex-1 text-2xl leading-none">Mesa {rodada.numeroMesa}</h2>
+        {grupoNovo && <SeloGrupoNovo />}
+        {rodada.numero > 1 && (
+          <span className="rounded-full bg-muted px-2.5 py-1 text-[13px] font-semibold">
+            {rodada.numero}ª rodada
+          </span>
+        )}
+        {pronta ? (
+          <span className="flex items-center gap-1 rounded-full bg-success px-2.5 py-1 text-[13px] font-semibold text-success-foreground">
+            <IconeOk width={14} height={14} />
+            Pronto
+          </span>
+        ) : rodada.emPreparo.length ? (
+          <span className="rounded-full bg-espuma px-2.5 py-1 text-[13px] font-semibold text-mar-texto">
+            Em preparo
+          </span>
+        ) : (
+          <span className="rounded-full bg-sol-claro px-2.5 py-1 text-[13px] font-semibold text-sol-texto">
+            A preparar
+          </span>
+        )}
       </div>
 
       {pronta && (
-        <p className="mt-2 text-lg font-bold">
+        <p className="flex items-center gap-1.5 text-[15px] font-semibold text-destructive">
+          <IconeRelogio width={18} height={18} />
           Esperando o garçom há {esperaPronto} min
           {atrasado ? " — passou de 5 minutos!" : ""}
         </p>
       )}
 
       {emAlerta.length > 0 && novos.length > 0 && (
-        <div className="mt-3 rounded-xl bg-accent p-3 text-accent-foreground">
-          <p className="text-lg font-bold">NOVOS ITENS</p>
-          <p className="text-lg font-semibold">
-            {itensNovos.map((i) => `${i.qtd}× ${i.nome}`).join(", ")}
-          </p>
+        <div className="rounded-2xl bg-sol-claro p-3 text-sol-texto">
+          <p className="font-semibold">Chegou mais coisa pra esta mesa</p>
+          <p>{itensNovos.map((i) => `${i.qtd}× ${i.nome}`).join(", ")}</p>
         </div>
       )}
 
-      <ul className="mt-3 grid gap-1 text-lg">
+      <ul className="grid gap-1 text-[17px]">
         {itens.map((i) => (
-          <li key={i.nome} className="font-semibold">
+          <li key={i.nome}>
             {i.qtd}× <NomeComObs nome={i.nome} />
           </li>
         ))}
       </ul>
 
-      <div className="mt-3 border-t-2 border-border pt-3 text-base text-muted-foreground">
-        {rodada.pedidos.map((p) => (
-          <p key={p.id}>
-            {new Date(p.pago_em ?? p.criado_em).toLocaleTimeString("pt-BR", {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}{" "}
-            · {formatarReal(p.total)} · Garçom: {garcomDe(p.garcom_id)}
-            {p.na_conta && !p.pago ? " · na conta" : ""}
-            {p.status === "pago" && aberta ? " · novo" : ""}
-          </p>
-        ))}
-        <p className="mt-1 text-lg font-bold text-foreground">Total {formatarReal(total)}</p>
-      </div>
+      <p className="text-sm text-muted-foreground">
+        há {Math.max(0, Math.floor((Date.now() - desde) / MINUTO))} min · {formatarReal(total)} ·{" "}
+        {naConta ? "na conta" : "pago"} · {garcom}
+      </p>
 
-      <div className="mt-3 flex flex-wrap gap-2">
-        {rodada.aguardando.length > 0 && (
-          <button
-            onClick={() => void iniciarPreparo()}
-            className="btn-base w-full bg-primary text-primary-foreground"
-          >
-            Começar a preparar
-          </button>
-        )}
-        {rodada.emPreparo.length > 0 && (
-          <button
-            onClick={() => void marcarPronto()}
-            className="btn-base w-full bg-accent text-accent-foreground"
-          >
-            Ficou pronto? Toque aqui
-          </button>
-        )}
-        {rodada.prontos.length > 0 && (
-          <button
-            onClick={() => void entregar()}
-            className="btn-base w-full bg-primary py-4 text-lg text-primary-foreground"
-          >
-            Levou pra mesa? Toque aqui
-          </button>
-        )}
-      </div>
+      {rodada.aguardando.length > 0 && (
+        <button
+          onClick={() => void iniciarPreparo()}
+          className="btn-base h-[52px] w-full bg-espuma text-mar-texto"
+        >
+          Começar a preparar
+        </button>
+      )}
+      {rodada.emPreparo.length > 0 && (
+        <button
+          onClick={() => void marcarPronto()}
+          className="btn-base h-[52px] w-full bg-accent text-accent-foreground"
+        >
+          Ficou pronto? Toque aqui
+        </button>
+      )}
+      {rodada.prontos.length > 0 && (
+        <button
+          onClick={() => void entregar()}
+          className="btn-base h-[52px] w-full bg-pix-claro text-pix-texto"
+        >
+          Levou pra mesa? Toque aqui
+        </button>
+      )}
     </article>
   );
 }
@@ -745,270 +804,325 @@ function AbaMesas({
   slug: string;
   aoFecharConta: (mesaId: string) => void;
 }) {
-  const { barraca, mesas, garcons, pedidos, liberacoes, servicos } = useDados();
+  const { barraca, mesas, pedidos, liberacoes, servicos } = useDados();
   const [aberta, setAberta] = useState<string | null>(null);
-  const [trocando, setTrocando] = useState(false);
 
-  const hora = (iso: string) =>
-    new Date(iso).toLocaleTimeString("pt-BR", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  const nomeGarcom = (id: string | null) => garcons.find((g) => g.id === id)?.nome ?? "—";
-
-  const mesa = mesas.find((m) => m.id === aberta);
-  if (mesa) {
-    const { atual, anteriores } = gruposDaMesa(pedidos, liberacoes, mesa.id);
-    const resumo = resumoDaMesa(pedidos, liberacoes, servicos, mesa.id, barraca.servico_percentual);
-    return (
-      <>
-        <button
-          onClick={() => {
-            setAberta(null);
-            setTrocando(false);
-          }}
-          className="btn-base border border-border bg-card"
-        >
-          ← Voltar às mesas
-        </button>
-        <h1 className="mt-3 text-3xl font-bold">Mesa {mesa.numero}</h1>
-        <p className="mt-1 text-lg text-muted-foreground">
-          {atual.pedidos.length
-            ? `Ocupada desde ${hora(atual.pedidos.map((p) => p.criado_em).sort()[0] ?? "")}`
-            : "Livre no momento"}
-        </p>
-
-        <div className="mt-4 grid gap-3">
-          {atual.pedidos.map((p) => (
-            <div key={p.id} className="card-praia p-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-xl font-bold">{hora(p.criado_em)}</p>
-                <span className="text-base text-muted-foreground">
-                  {p.status} ·{" "}
-                  {p.na_conta && !p.pago
-                    ? "na conta"
-                    : p.forma_pagamento === "cartao"
-                      ? "cartão"
-                      : p.forma_pagamento === "dinheiro"
-                        ? "dinheiro"
-                        : "Pix"}{" "}
-                  · {nomeGarcom(p.garcom_id)}
-                </span>
-              </div>
-              <p className="mt-1 text-lg font-semibold">
-                {p.itens.map((i) => `${i.quantidade}× ${i.nome_produto}`).join(", ")}
-              </p>
-              <p className="mt-1 text-xl font-bold">{formatarReal(p.total)}</p>
-            </div>
-          ))}
-          {atual.pedidos.length === 0 && (
-            <p className="text-lg text-muted-foreground">Nenhum pedido neste grupo.</p>
-          )}
-        </div>
-
-        <p className="mt-4 text-2xl font-bold">Total do grupo: {formatarReal(atual.total)}</p>
-        {(resumo.emAberto > 0 || resumo.servicoPendente > 0) && (
-          <div className="card-praia mt-3 border-accent p-4">
-            {resumo.emAberto > 0 && (
-              <p className="text-xl font-bold">Na conta: {formatarReal(resumo.emAberto)}</p>
-            )}
-            {resumo.servicoPendente > 0 && (
-              <p className="text-lg font-semibold">
-                Serviço a receber: {formatarReal(resumo.servicoPendente)}
-              </p>
-            )}
-            <button
-              onClick={() => aoFecharConta(mesa.id)}
-              className="btn-base mt-3 bg-primary text-primary-foreground"
-            >
-              {resumo.emAberto > 0 ? "Fechar conta" : "Cobrar serviço"}
-            </button>
-          </div>
-        )}
-        {atual.pedidos.length > 0 && !trocando && (
-          <button
-            onClick={() => setTrocando(true)}
-            className="btn-base mt-3 w-full border border-primary bg-card text-primary"
-          >
-            ⇄ Trocar de mesa
-          </button>
-        )}
-        {trocando && (
-          <section className="mt-3 rounded-2xl border border-border bg-card p-4">
-            <div className="flex items-center justify-between gap-2">
-              <p className="font-semibold">Para qual mesa a turma vai?</p>
-              <button onClick={() => setTrocando(false)} className="text-muted-foreground">
-                Cancelar
-              </button>
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Os pedidos, a conta e o serviço vão junto. A Mesa {mesa.numero} fica livre.
-            </p>
-            <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
-              {[...mesas]
-                .filter((m) => m.id !== mesa.id)
-                .sort((a, b) => a.numero - b.numero)
-                .map((m) => {
-                  const ocupada = gruposDaMesa(pedidos, liberacoes, m.id).atual.pedidos.length > 0;
-                  return (
-                    <button
-                      key={m.id}
-                      onClick={() => {
-                        if (
-                          ocupada &&
-                          !window.confirm(
-                            `A Mesa ${m.numero} está ocupada. Juntar as duas turmas numa conta só, na Mesa ${m.numero}?`,
-                          )
-                        )
-                          return;
-                        if (
-                          !ocupada &&
-                          !window.confirm(
-                            `Levar a turma da Mesa ${mesa.numero} para a Mesa ${m.numero}?`,
-                          )
-                        )
-                          return;
-                        setTrocando(false);
-                        void trocarMesa(mesa.id, m.id, ocupada).then((ok) => {
-                          if (!ok) return;
-                          setAberta(m.id);
-                          window.alert(
-                            `Pronto! A turma agora está na Mesa ${m.numero}. Para continuar pedindo pelo celular, o cliente lê o QR Code da Mesa ${m.numero}.`,
-                          );
-                        });
-                      }}
-                      className={`rounded-xl border px-2 py-3 text-center ${
-                        ocupada ? "border-border bg-muted" : "border-success bg-card"
-                      }`}
-                    >
-                      <span className="block text-lg font-semibold">{m.numero}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {ocupada ? "ocupada" : "livre"}
-                      </span>
-                    </button>
-                  );
-                })}
-            </div>
-          </section>
-        )}
-        <button
-          disabled={atual.pedidos.length === 0}
-          onClick={() => {
-            const falta = [
-              resumo.emAberto > 0 ? `a conta de ${formatarReal(resumo.emAberto)}` : "",
-              resumo.servicoPendente > 0
-                ? `o serviço de ${formatarReal(resumo.servicoPendente)}`
-                : "",
-            ].filter(Boolean);
-            if (
-              falta.length &&
-              !window.confirm(
-                `A Mesa ${mesa.numero} ainda não pagou ${falta.join(" e ")}. Liberar mesmo assim?`,
-              )
-            )
-              return;
-            void liberarMesa(mesa.id);
-          }}
-          className="btn-base mt-3 border border-border bg-card disabled:opacity-50"
-        >
-          Liberar mesa
-        </button>
-
-        <div className="mt-4 flex items-center gap-3">
-          <p className="flex-1 text-lg font-semibold">Plaquinha com QR Code</p>
-          <button
-            onClick={() => alternarQrCodeMesa(mesa.id)}
-            aria-pressed={mesa.tem_qrcode}
-            className={`btn-base min-w-[9rem] ${
-              mesa.tem_qrcode
-                ? "bg-primary text-primary-foreground"
-                : "bg-muted text-muted-foreground"
-            }`}
-          >
-            {mesa.tem_qrcode ? "Com QR Code" : "Sem QR Code"}
-          </button>
-        </div>
-
-        {anterioresDeHoje(anteriores).length > 0 && (
-          <section className="mt-6">
-            <h2 className="text-xl font-bold text-muted-foreground">Grupos anteriores de hoje</h2>
-            <div className="mt-2 grid gap-2">
-              {anterioresDeHoje(anteriores).map((g, i) => (
-                <p key={i} className="text-lg text-muted-foreground">
-                  {g.inicio ? hora(g.inicio) : "—"} até {g.fim ? hora(g.fim) : "—"} ·{" "}
-                  {formatarReal(g.total)}
-                </p>
-              ))}
-            </div>
-          </section>
-        )}
-      </>
-    );
-  }
+  const ordenadas = [...mesas].sort((a, b) => a.numero - b.numero);
+  const ocupadaDe = (id: string) => gruposDaMesa(pedidos, liberacoes, id).atual.pedidos.length > 0;
+  const nOcupadas = ordenadas.filter((m) => ocupadaDe(m.id)).length;
 
   return (
-    <>
-      <h1 className="text-3xl font-bold">Mesas</h1>
-      <p className="mt-1 text-base text-muted-foreground">
-        Toque numa mesa para ver o consumo do grupo e liberar a mesa.
+    <div className="grid gap-3.5">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-[30px] leading-tight">Mesas</h1>
+        <Link
+          to="/$slug/qrcodes"
+          params={{ slug }}
+          className="btn-base bg-espuma px-4 text-mar-texto"
+        >
+          <IconeQr width={18} height={18} />
+          Gerar QR Codes
+        </Link>
+      </div>
+      <p className="-mt-1.5 text-sm text-muted-foreground">
+        {nOcupadas} ocupada(s) · {ordenadas.length - nOcupadas} livre(s). Toque numa mesa.
       </p>
-      <Link
-        to="/$slug/qrcodes"
-        params={{ slug }}
-        className="btn-base mt-4 inline-flex bg-accent text-accent-foreground"
-      >
-        Gerar QR Codes
-      </Link>
-      <div className="mt-4 grid gap-3">
-        {[...mesas]
-          .sort((a, b) => a.numero - b.numero)
-          .map((m) => {
-            const { atual } = gruposDaMesa(pedidos, liberacoes, m.id);
-            const ocupada = atual.pedidos.length > 0;
-            const conta = resumoDaMesa(
-              pedidos,
-              liberacoes,
-              servicos,
-              m.id,
-              barraca.servico_percentual,
-            );
-            return (
-              <button
-                key={m.id}
-                onClick={() => setAberta(m.id)}
-                className={`card-praia flex items-center gap-3 p-4 text-left ${
-                  ocupada ? "border-accent" : ""
-                }`}
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="text-xl font-bold">Mesa {m.numero}</p>
-                  <p className="text-base text-muted-foreground">
-                    {ocupada
-                      ? `Ocupada desde ${hora(atual.pedidos.map((p) => p.criado_em).sort()[0] ?? "")} · ${formatarReal(atual.total)}`
-                      : "Livre"}
-                  </p>
-                  {conta.emAberto > 0 && (
-                    <p className="text-base font-bold text-accent-foreground">
-                      <span className="rounded-full bg-accent px-2 py-0.5">
-                        conta aberta {formatarReal(conta.emAberto)}
-                      </span>
-                    </p>
-                  )}
-                </div>
-                <span
-                  className={`rounded-full px-3 py-1 text-sm font-bold ${
-                    m.tem_qrcode
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-muted text-muted-foreground"
-                  }`}
-                >
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        {ordenadas.map((m) => {
+          const { atual } = gruposDaMesa(pedidos, liberacoes, m.id);
+          const ocupada = atual.pedidos.length > 0;
+          const conta = resumoDaMesa(
+            pedidos,
+            liberacoes,
+            servicos,
+            m.id,
+            barraca.servico_percentual,
+          );
+          return ocupada ? (
+            <button
+              key={m.id}
+              onClick={() => setAberta(m.id)}
+              className="flex min-h-[108px] flex-col justify-between rounded-3xl bg-card p-3.5 text-left shadow-[inset_0_0_0_2px_#0b7fab,0_8px_24px_rgba(18,59,82,.06)]"
+            >
+              <span className="flex items-center justify-between">
+                <span className="font-display text-[22px] font-semibold leading-none">
+                  Mesa {m.numero}
+                </span>
+                <span className="h-2.5 w-2.5 rounded-full bg-primary" aria-hidden />
+              </span>
+              <span>
+                <span className="block font-semibold">{formatarReal(atual.total)}</span>
+                <span className="text-[13px] text-muted-foreground">
+                  {conta.emAberto > 0
+                    ? "Na conta"
+                    : conta.servicoPendente > 0
+                      ? "Falta o serviço"
+                      : "Pago"}{" "}
+                  · desde {horaCurta(atual.pedidos.map((p) => p.criado_em).sort()[0] ?? "")}
+                </span>
+              </span>
+            </button>
+          ) : (
+            <button
+              key={m.id}
+              onClick={() => setAberta(m.id)}
+              className="flex min-h-[108px] flex-col justify-between rounded-3xl bg-white/60 p-3.5 text-left"
+            >
+              <span className="font-display text-[22px] font-medium leading-none text-muted-foreground">
+                Mesa {m.numero}
+              </span>
+              <span className="flex items-center justify-between text-sm text-muted-foreground">
+                Livre
+                <span className="text-[13px] font-semibold">
                   {m.tem_qrcode ? "Com QR" : "Sem QR"}
                 </span>
-              </button>
-            );
-          })}
+              </span>
+            </button>
+          );
+        })}
       </div>
-    </>
+      {aberta && (
+        <FolhaMesa
+          mesaId={aberta}
+          aoFechar={() => setAberta(null)}
+          aoAbrirOutra={setAberta}
+          aoFecharConta={aoFecharConta}
+        />
+      )}
+    </div>
+  );
+}
+
+/** A mesa abre como folha: consumo do grupo, serviço, trocar de mesa e liberar. */
+function FolhaMesa({
+  mesaId,
+  aoFechar,
+  aoAbrirOutra,
+  aoFecharConta,
+}: {
+  mesaId: string;
+  aoFechar: () => void;
+  aoAbrirOutra: (id: string) => void;
+  aoFecharConta: (mesaId: string) => void;
+}) {
+  const { barraca, mesas, garcons, pedidos, liberacoes, servicos } = useDados();
+  const [trocando, setTrocando] = useState(false);
+  const mesa = mesas.find((m) => m.id === mesaId);
+  if (!mesa) return null;
+  const { atual, anteriores } = gruposDaMesa(pedidos, liberacoes, mesa.id);
+  const resumo = resumoDaMesa(pedidos, liberacoes, servicos, mesa.id, barraca.servico_percentual);
+  const ocupada = atual.pedidos.length > 0;
+  const garcom =
+    garcons.find((g) => g.id === [...atual.pedidos].reverse().find((p) => p.garcom_id)?.garcom_id)
+      ?.nome ?? "";
+
+  // itens do grupo somados (o mesmo item em pedidos diferentes vira uma linha)
+  const linhas = new Map<string, { qtd: number; valor: number }>();
+  for (const p of atual.pedidos)
+    for (const i of p.itens) {
+      const a = linhas.get(i.nome_produto) ?? { qtd: 0, valor: 0 };
+      a.qtd += i.quantidade;
+      a.valor += i.preco * i.quantidade;
+      linhas.set(i.nome_produto, a);
+    }
+
+  return (
+    <Folha
+      titulo={`Mesa ${mesa.numero}`}
+      subtitulo={
+        ocupada
+          ? `${resumo.emAberto > 0 ? "Na conta" : "Pago"} · desde ${horaCurta(
+              atual.pedidos.map((p) => p.criado_em).sort()[0] ?? "",
+            )}${garcom ? ` · ${garcom}` : ""}`
+          : "Livre no momento"
+      }
+      aoFechar={aoFechar}
+    >
+      {ocupada && (
+        <>
+          <ul>
+            {[...linhas].map(([nome, l]) => (
+              <li key={nome} className="flex justify-between gap-3 border-b border-border py-2.5">
+                <span>
+                  {l.qtd}× <NomeComObs nome={nome} />
+                </span>
+                <span className="whitespace-nowrap">{formatarReal(l.valor)}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex items-baseline justify-between pt-3">
+            <span className="font-display text-lg font-semibold">Total do grupo</span>
+            <span className="font-display text-[28px] font-semibold">
+              {formatarReal(atual.total)}
+            </span>
+          </div>
+        </>
+      )}
+
+      {resumo.emAberto > 0 && (
+        <div className="card-praia mt-4 flex items-center gap-3 py-3.5 pl-4 pr-3.5">
+          <div className="flex-1">
+            <p className="text-sm text-muted-foreground">Na conta, a receber</p>
+            <p className="font-display text-xl font-semibold">{formatarReal(resumo.emAberto)}</p>
+          </div>
+          <button
+            onClick={() => aoFecharConta(mesa.id)}
+            className="btn-base h-[52px] bg-espuma px-5 text-mar-texto"
+          >
+            Fechar conta
+          </button>
+        </div>
+      )}
+
+      {barraca.servico_percentual > 0 && ocupada && (
+        <div className="card-praia mt-3 flex items-center gap-3 py-3.5 pl-4 pr-3.5">
+          <div className="flex-1">
+            <p className="text-sm text-muted-foreground">
+              Serviço do garçom ({barraca.servico_percentual}%)
+            </p>
+            <p className="font-display text-xl font-semibold">
+              {formatarReal(
+                resumo.servicoPendente > 0 ? resumo.servicoPendente : resumo.servicoPago,
+              )}
+            </p>
+          </div>
+          {resumo.servicoPendente > 0 ? (
+            <button
+              onClick={() => aoFecharConta(mesa.id)}
+              className="btn-base h-[52px] bg-accent px-5 text-accent-foreground shadow-[0_6px_16px_rgba(255,138,61,.32)]"
+            >
+              Cobrar serviço
+            </button>
+          ) : (
+            <span className="surge flex h-11 items-center gap-1.5 rounded-full bg-pix-claro px-3.5 font-semibold text-pix-texto">
+              <IconeOk width={18} height={18} />
+              Cobrado
+            </span>
+          )}
+        </div>
+      )}
+
+      {ocupada && !trocando && (
+        <div className="mt-3 flex gap-2">
+          <button
+            onClick={() => setTrocando(true)}
+            className="btn-base h-[52px] flex-1 bg-espuma text-mar-texto"
+          >
+            <IconeTrocar width={18} height={18} />
+            Trocar de mesa
+          </button>
+          <button
+            onClick={() => {
+              const falta = [
+                resumo.emAberto > 0 ? `a conta de ${formatarReal(resumo.emAberto)}` : "",
+                resumo.servicoPendente > 0
+                  ? `o serviço de ${formatarReal(resumo.servicoPendente)}`
+                  : "",
+              ].filter(Boolean);
+              if (
+                falta.length &&
+                !window.confirm(
+                  `A Mesa ${mesa.numero} ainda não pagou ${falta.join(" e ")}. Liberar mesmo assim?`,
+                )
+              )
+                return;
+              void liberarMesa(mesa.id).then((ok) => ok && aoFechar());
+            }}
+            className="btn-base h-[52px] flex-1 bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
+          >
+            Liberar mesa
+          </button>
+        </div>
+      )}
+
+      {trocando && (
+        <div className="surge mt-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-semibold">Pra qual mesa o grupo foi?</p>
+            <button
+              onClick={() => setTrocando(false)}
+              className="h-11 px-2 text-sm font-semibold text-muted-foreground"
+            >
+              Cancelar
+            </button>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            A conta e o serviço vão junto. Mesa ocupada junta as duas turmas numa conta só.
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {[...mesas]
+              .filter((m) => m.id !== mesa.id)
+              .sort((a, b) => a.numero - b.numero)
+              .map((m) => {
+                const ocupadaOutra =
+                  gruposDaMesa(pedidos, liberacoes, m.id).atual.pedidos.length > 0;
+                return (
+                  <button
+                    key={m.id}
+                    onClick={() => {
+                      if (
+                        ocupadaOutra &&
+                        !window.confirm(
+                          `A Mesa ${m.numero} está ocupada. Juntar as duas turmas numa conta só, na Mesa ${m.numero}?`,
+                        )
+                      )
+                        return;
+                      setTrocando(false);
+                      void trocarMesa(mesa.id, m.id, ocupadaOutra).then((ok) => {
+                        if (ok) aoAbrirOutra(m.id);
+                      });
+                    }}
+                    aria-label={`Mesa ${m.numero}${ocupadaOutra ? ", ocupada" : ""}`}
+                    className={`h-[52px] min-w-16 rounded-full px-4 font-display text-lg font-semibold ${
+                      ocupadaOutra
+                        ? "border border-dashed border-tracejado text-muted-foreground"
+                        : "bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)] hover:ring-2 hover:ring-inset hover:ring-primary"
+                    }`}
+                  >
+                    {m.numero}
+                  </button>
+                );
+              })}
+          </div>
+          <p className="mt-2 text-[13px] text-muted-foreground">
+            Depois da troca, o cliente lê o QR Code da mesa nova para continuar pedindo.
+          </p>
+        </div>
+      )}
+
+      <div className="mt-4 flex items-center gap-3">
+        <p className="flex-1 font-semibold">Plaquinha com QR Code</p>
+        <button
+          onClick={() => alternarQrCodeMesa(mesa.id)}
+          role="switch"
+          aria-checked={mesa.tem_qrcode}
+          className="flex h-12 items-center gap-2 pl-2.5 pr-1.5 text-sm font-semibold text-mar-texto"
+        >
+          {mesa.tem_qrcode ? "Tem" : "Não tem"}
+          <span
+            className={`flex h-7 w-12 items-center rounded-full p-[3px] ${
+              mesa.tem_qrcode ? "justify-end bg-primary" : "bg-tracejado"
+            }`}
+          >
+            <span className="h-[22px] w-[22px] rounded-full bg-white" />
+          </span>
+        </button>
+      </div>
+
+      {anterioresDeHoje(anteriores).length > 0 && (
+        <section className="mt-5">
+          <h3 className="text-base text-muted-foreground">Grupos anteriores de hoje</h3>
+          <ul className="mt-1.5 grid gap-1 text-sm text-muted-foreground">
+            {anterioresDeHoje(anteriores).map((g, i) => (
+              <li key={i}>
+                {g.inicio ? horaCurta(g.inicio) : "—"} até {g.fim ? horaCurta(g.fim) : "—"} ·{" "}
+                {formatarReal(g.total)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </Folha>
   );
 }
 
@@ -1048,8 +1162,6 @@ function AbaHistorico() {
 
   return (
     <>
-      <h1 className="text-3xl font-bold">Histórico</h1>
-
       {historico.carregando && (
         <p className="mt-2 text-lg font-semibold text-muted-foreground">Carregando…</p>
       )}
@@ -1059,27 +1171,15 @@ function AbaHistorico() {
         </p>
       )}
 
-      <div className="mt-4 flex flex-wrap gap-2">
-        {(
-          [
-            ["hoje", "Hoje"],
-            ["semana", "Semana"],
-            ["mes", "Mês"],
-          ] as Array<[Periodo, string]>
-        ).map(([id, rotulo]) => (
-          <button
-            key={id}
-            onClick={() => setPeriodo(id)}
-            className={`btn-base border ${
-              periodo === id
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-card"
-            }`}
-          >
-            {rotulo}
-          </button>
-        ))}
-      </div>
+      <Segmentos
+        valor={periodo}
+        aoMudar={setPeriodo}
+        opcoes={[
+          ["hoje", "Hoje"],
+          ["semana", "Semana"],
+          ["mes", "Mês"],
+        ]}
+      />
 
       <div className="mt-3 flex flex-wrap gap-2">
         {Object.entries(rotulos).map(([id, rotulo]) => (
@@ -1087,12 +1187,13 @@ function AbaHistorico() {
             key={id}
             onClick={() => alternar(id)}
             aria-pressed={status.includes(id)}
-            className={`btn-base border ${
+            className={`flex h-11 items-center gap-1.5 rounded-full px-4 ${
               status.includes(id)
-                ? "border-accent bg-accent text-accent-foreground"
-                : "border-border bg-card"
+                ? "bg-espuma font-semibold text-mar-texto ring-2 ring-inset ring-primary"
+                : "bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
             }`}
           >
+            {status.includes(id) && <IconeOk width={16} height={16} />}
             {rotulo}
           </button>
         ))}
@@ -1102,24 +1203,23 @@ function AbaHistorico() {
         {lista.map((p) => (
           <article key={p.id} className="card-praia p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-xl font-bold">
+              <h2 className="text-xl">
                 {new Date(p.criado_em).toLocaleTimeString("pt-BR", {
                   hour: "2-digit",
                   minute: "2-digit",
                 })}{" "}
                 · Mesa {nomeMesa(p.mesa_id)}
               </h2>
-              <span className="rounded-full bg-muted px-3 py-1 text-sm font-bold text-muted-foreground">
+              <span className="rounded-full bg-muted px-2.5 py-1 text-[13px] font-semibold text-muted-foreground">
                 {rotulos[p.status] ?? p.status}
               </span>
             </div>
-            <p className="mt-2 text-lg font-semibold">
+            <p className="mt-2">
               {p.itens.map((i) => `${i.quantidade}× ${i.nome_produto}`).join(", ")}
             </p>
-            <p className="mt-1 text-base text-muted-foreground">
-              Garçom: {nomeGarcom(p.garcom_id)}
+            <p className="mt-1 text-sm text-muted-foreground">
+              Garçom: {nomeGarcom(p.garcom_id)} · {formatarReal(p.total)}
             </p>
-            <p className="mt-1 text-xl font-bold">{formatarReal(p.total)}</p>
           </article>
         ))}
         {lista.length === 0 && (
@@ -1127,9 +1227,9 @@ function AbaHistorico() {
         )}
       </div>
 
-      <div className="card-praia mt-4 flex flex-wrap justify-between gap-3 p-4 text-lg">
+      <div className="card-praia mt-4 flex flex-wrap justify-between gap-3 p-4">
         <span className="font-semibold">{lista.length} pedido(s)</span>
-        <span className="font-bold">{formatarReal(totalValor)}</span>
+        <span className="font-display text-xl font-semibold">{formatarReal(totalValor)}</span>
       </div>
     </>
   );
@@ -1155,6 +1255,7 @@ interface ResumoGrupo {
 
 function AbaResultados() {
   const { mesas, garcons, barraca, produtos } = useDados();
+  // 1 = hoje
   const [dias, setDias] = useState(7);
   const historico = useHistorico(dias);
   const pedidos = historico.pedidos;
@@ -1230,10 +1331,30 @@ function AbaResultados() {
   const hoje = new Date().toDateString();
   const doDia = pedidos.filter((p) => new Date(p.criado_em).toDateString() === hoje);
   const limite = Date.now() - dias * 86400000;
-  const doPeriodo = pedidos.filter((p) => new Date(p.criado_em).getTime() >= limite);
+  const doPeriodo =
+    dias === 1 ? doDia : pedidos.filter((p) => new Date(p.criado_em).getTime() >= limite);
+  const nomePeriodo = dias === 1 ? "hoje" : `em ${dias} dias`;
 
   const rDia = resumo(doDia);
   const rPeriodo = resumo(doPeriodo);
+
+  const noPeriodo = (iso: string) =>
+    dias === 1 ? new Date(iso).toDateString() === hoje : new Date(iso).getTime() >= limite;
+  const porGarcom = garcons
+    .map((g) => ({
+      nome: g.nome,
+      vendas: doPeriodo
+        .filter((p) => p.pago && p.garcom_id === g.id)
+        .reduce((s, p) => s + p.total - p.gorjeta, 0),
+      servico: historico.servicos
+        .filter((x) => x.garcom_id === g.id && noPeriodo(x.criado_em))
+        .reduce((s, x) => s + x.valor, 0),
+      caixinha: doPeriodo
+        .filter((p) => p.pago && p.garcom_id === g.id)
+        .reduce((s, p) => s + p.gorjeta, 0),
+    }))
+    .sort((a, b) => b.vendas - a.vendas);
+  void servicoPorGarcom;
 
   const caixinhas = garcons.map((g) => ({
     nome: g.nome,
@@ -1315,25 +1436,131 @@ function AbaResultados() {
     .sort((a, b) => b.lucro - a.lucro);
   const temCusto = produtos.some((x) => x.custo != null);
 
+  const lucro = rPeriodo.total.receitaComCusto - rPeriodo.total.custo;
+  const temLucro = temCusto && rPeriodo.total.receitaComCusto > 0;
+  const fracaoCusto = temLucro
+    ? Math.min(100, Math.round((rPeriodo.total.custo / rPeriodo.total.receitaComCusto) * 100))
+    : 0;
+  void caixinhas;
+
   return (
-    <div className="grid gap-8">
-      <header>
-        <h1 className="text-3xl font-bold">Resultados</h1>
-        {historico.carregando && <p className="mt-2 text-muted-foreground">Carregando…</p>}
-        {historico.erro && (
-          <p className="mt-2 text-destructive">
-            Não deu para carregar. Confira a internet e abra a aba de novo.
-          </p>
+    <div className="grid gap-[18px]">
+      <h1 className="text-[30px] leading-tight">Resultados</h1>
+      <div className="-mt-1.5">
+        <Segmentos
+          valor={String(dias)}
+          aoMudar={(v) => setDias(Number(v))}
+          opcoes={[
+            ["1", "Hoje"],
+            ["7", "7 dias"],
+            ["30", "30 dias"],
+            ["90", "90 dias"],
+          ]}
+        />
+      </div>
+      {historico.carregando && <p className="text-muted-foreground">Carregando…</p>}
+      {historico.erro && (
+        <p className="text-destructive">
+          Não deu para carregar. Confira a internet e abra a aba de novo.
+        </p>
+      )}
+
+      <section className="card-praia p-[18px]">
+        {temLucro ? (
+          <>
+            <p className="text-sm text-muted-foreground">Lucro {nomePeriodo}</p>
+            <p className="font-display text-[40px] font-semibold leading-tight tracking-tight">
+              {formatarReal(lucro)}
+            </p>
+            <div
+              className="mb-2.5 mt-3.5 flex h-3 overflow-hidden rounded-full bg-primary"
+              role="img"
+              aria-label={`Custo é ${fracaoCusto}% das vendas`}
+            >
+              <div className="bg-accent" style={{ width: `${fracaoCusto}%` }} />
+            </div>
+            <div className="flex flex-wrap justify-between gap-2 text-sm">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-accent" aria-hidden />
+                Custo <strong>{formatarReal(rPeriodo.total.custo)}</strong>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-primary" aria-hidden />
+                Vendas <strong>{formatarReal(rPeriodo.total.receitaComCusto)}</strong>
+              </span>
+            </div>
+            {rPeriodo.total.unidadesSemCusto > 0 && (
+              <p className="mt-2 text-[13px] text-muted-foreground">
+                {rPeriodo.total.unidadesSemCusto} unidade(s) vendida(s) sem custo cadastrado ficaram
+                de fora do lucro. Total vendido {nomePeriodo}:{" "}
+                {formatarReal(rPeriodo.total.faturamento)}.
+              </p>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground">Vendas {nomePeriodo}</p>
+            <p className="font-display text-[40px] font-semibold leading-tight tracking-tight">
+              {formatarReal(rPeriodo.total.faturamento)}
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {temCusto
+                ? "O custo vale para as vendas feitas depois de cadastrado. As próximas já entram no lucro."
+                : "Cadastre o custo dos itens (Mais › Cardápio, campo “Custo R$”) para ver o lucro aqui."}
+            </p>
+          </>
         )}
-      </header>
+      </section>
+
+      <section className="grid gap-2">
+        <h2 className="text-lg">Por garçom</h2>
+        <div className="card-praia overflow-x-auto px-4 py-1 tabular-nums">
+          <table className="w-full min-w-[300px] text-left">
+            <thead>
+              <tr className="border-b border-border text-[13px] text-muted-foreground">
+                <th className="py-2.5 font-normal">
+                  <span className="sr-only">Garçom</span>
+                </th>
+                <th className="py-2.5 text-right font-normal">Vendas</th>
+                {barraca.servico_percentual > 0 && (
+                  <th className="py-2.5 text-right font-normal">Serviço</th>
+                )}
+                <th className="py-2.5 text-right font-normal">Caixinha</th>
+              </tr>
+            </thead>
+            <tbody>
+              {porGarcom.map((g) => (
+                <tr key={g.nome} className="border-b border-border last:border-0">
+                  <td className="py-3 font-semibold">{g.nome}</td>
+                  <td className="py-3 text-right">{numeroBr(g.vendas)}</td>
+                  {barraca.servico_percentual > 0 && (
+                    <td className="py-3 text-right">{numeroBr(g.servico)}</td>
+                  )}
+                  <td className="py-3 text-right">{numeroBr(g.caixinha)}</td>
+                </tr>
+              ))}
+              {porGarcom.length === 0 && (
+                <tr>
+                  <td className="py-3 text-muted-foreground" colSpan={4}>
+                    Cadastre a equipe em Mais › Equipe.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-[13px] text-muted-foreground">
+          Valores em R$. Vendas sem caixinha; só pedidos pagos.
+        </p>
+      </section>
 
       <section>
-        <h2 className="text-xl font-semibold">Fechamento de hoje</h2>
-        <p className="mt-1 text-muted-foreground">Confira cada valor antes de ir embora.</p>
+        <h2 className="text-lg">Fechamento de hoje</h2>
+        <p className="text-sm text-muted-foreground">Confira cada valor antes de ir embora.</p>
         <Quadro>
-          <Linha rotulo="📲 Pix" dica="confira no app do banco" valor={rDia.total.pix} />
-          <Linha rotulo="💳 Cartão" dica="confira na maquininha" valor={rDia.total.cartao} />
-          <Linha rotulo="💵 Dinheiro" dica="confira no caixa" valor={rDia.total.dinheiro} />
+          <Linha rotulo="Pix" dica="confira no app do banco" valor={rDia.total.pix} />
+          <Linha rotulo="Cartão" dica="confira na maquininha" valor={rDia.total.cartao} />
+          <Linha rotulo="Dinheiro" dica="confira no caixa" valor={rDia.total.dinheiro} />
           <Linha rotulo="Total vendido" valor={rDia.total.faturamento} forte />
         </Quadro>
         {(servicoHoje > 0 || caixinhaHoje > 0 || aReceber > 0) && (
@@ -1351,115 +1578,45 @@ function AbaResultados() {
         )}
       </section>
 
-      <Bloco titulo="Hoje" r={rDia} />
-
-      <section>
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="mr-2 text-xl font-semibold">Período</h2>
-          {[7, 30, 90].map((d) => (
-            <button
-              key={d}
-              onClick={() => setDias(d)}
-              className={`rounded-full border px-4 py-1.5 font-semibold ${
-                dias === d
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card"
-              }`}
-            >
-              {d} dias
-            </button>
-          ))}
-        </div>
-      </section>
-      <Bloco titulo={`Últimos ${dias} dias`} r={rPeriodo} />
-
-      <section>
-        <h2 className="text-xl font-semibold">Lucro estimado · últimos {dias} dias</h2>
-        {temCusto && rPeriodo.total.receitaComCusto === 0 ? (
-          <p className="mt-2 text-muted-foreground">
-            O custo vale para as vendas feitas depois de cadastrado. As próximas vendas já aparecem
-            aqui.
-          </p>
-        ) : !temCusto ? (
-          <p className="mt-2 text-muted-foreground">
-            Cadastre o custo dos itens na aba Cardápio (campo “Custo R$”) para ver quanto sobra de
-            cada venda.
-          </p>
-        ) : (
-          <>
-            <Quadro>
-              <Linha rotulo="Vendido (itens com custo)" valor={rPeriodo.total.receitaComCusto} />
-              <Linha rotulo="Custo desses itens" valor={rPeriodo.total.custo} />
-              <Linha
-                rotulo="Sobra (lucro bruto)"
-                dica={
-                  rPeriodo.total.receitaComCusto > 0
-                    ? `margem de ${Math.round(((rPeriodo.total.receitaComCusto - rPeriodo.total.custo) / rPeriodo.total.receitaComCusto) * 100)}%`
-                    : undefined
-                }
-                valor={rPeriodo.total.receitaComCusto - rPeriodo.total.custo}
-                forte
-              />
-            </Quadro>
-            {rPeriodo.total.unidadesSemCusto > 0 && (
-              <p className="mt-2 text-sm text-muted-foreground">
-                {rPeriodo.total.unidadesSemCusto} unidade(s) vendida(s) sem custo cadastrado ficaram
-                de fora desta conta.
-              </p>
-            )}
-            {rankingLucro.length > 0 && (
-              <>
-                <h3 className="mt-5 font-semibold">O que mais deixou lucro</h3>
-                <Quadro>
-                  {rankingLucro.slice(0, 10).map((x) => (
-                    <Linha
-                      key={x.nome}
-                      rotulo={x.nome}
-                      dica={`${x.qtd} vendido(s) · margem ${x.receita > 0 ? Math.round((x.lucro / x.receita) * 100) : 0}%`}
-                      valor={x.lucro}
-                    />
-                  ))}
-                </Quadro>
-              </>
-            )}
-            <p className="mt-2 text-sm text-muted-foreground">
-              Estimativa: usa o custo cadastrado do item na hora da venda. Acréscimos de escolhas
-              (ex.: vodka) entram só no preço.
-            </p>
-          </>
-        )}
-      </section>
-
-      {barraca.servico_percentual > 0 && (
+      {temLucro && rankingLucro.length > 0 && (
         <section>
-          <h2 className="text-xl font-semibold">Serviço por garçom · {dias} dias</h2>
+          <h2 className="text-lg">O que mais deixou lucro {nomePeriodo}</h2>
           <Quadro>
-            {servicoPorGarcom.map((c) => (
-              <Linha key={c.nome} rotulo={c.nome} valor={c.total} />
+            {rankingLucro.slice(0, 10).map((x) => (
+              <Linha
+                key={x.nome}
+                rotulo={x.nome}
+                dica={`${x.qtd} vendido(s) · margem ${x.receita > 0 ? Math.round((x.lucro / x.receita) * 100) : 0}%`}
+                valor={x.lucro}
+              />
             ))}
           </Quadro>
+          <p className="mt-2 text-[13px] text-muted-foreground">
+            Estimativa: usa o custo cadastrado do item na hora da venda. Acréscimos de escolhas
+            (ex.: vodka) entram só no preço.
+          </p>
         </section>
       )}
 
-      <section>
-        <h2 className="text-xl font-semibold">Caixinha por garçom · {dias} dias</h2>
-        <Quadro>
-          {caixinhas.map((c) => (
-            <Linha key={c.nome} rotulo={c.nome} valor={c.total} />
-          ))}
-        </Quadro>
-      </section>
+      <Bloco
+        titulo={dias === 1 ? "Mais números de hoje" : `Mais números · ${dias} dias`}
+        r={rPeriodo}
+      />
 
-      <button onClick={exportarCsv} className="btn-base w-full border border-border bg-card">
+      <button onClick={exportarCsv} className="btn-base h-[52px] w-full bg-espuma text-mar-texto">
+        <IconeBaixar width={18} height={18} />
         Baixar planilha do período (CSV)
       </button>
     </div>
   );
 }
 
+const numeroBr = (v: number) =>
+  v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 /** Caixa leve para listas de valores. */
 function Quadro({ children }: { children: ReactNode }) {
-  return <div className="mt-3 rounded-2xl border border-border bg-card px-4 py-1">{children}</div>;
+  return <div className="card-praia mt-3 px-4 py-1">{children}</div>;
 }
 
 /** Uma linha "rótulo ........ valor", com dica opcional em cinza. */
@@ -1505,7 +1662,7 @@ function Bloco({
     v: ResumoGrupo;
     porMesa?: boolean;
   }) => (
-    <div className="rounded-2xl border border-border bg-card p-4">
+    <div className="card-praia p-4">
       <p className="font-semibold">{rotulo}</p>
       <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
         <Dado nome="Pedidos" valor={String(v.pedidos)} />
@@ -1522,7 +1679,7 @@ function Bloco({
   );
   return (
     <section className="grid gap-3">
-      <h2 className="text-xl font-semibold">{titulo}</h2>
+      <h2 className="text-lg">{titulo}</h2>
       <Cartao rotulo="Total da barraca" v={r.total} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Cartao rotulo="Mesas com QR Code" v={r.comQr} porMesa />
@@ -1543,10 +1700,19 @@ function Dado({ nome, valor }: { nome: string; valor: string }) {
 
 /** Botões de "como recebeu": cada forma com cor e ícone próprios, para não confundir. */
 const FORMAS_RECEBIMENTO = [
-  ["pix", "📲 Pix", "bg-success text-success-foreground"],
-  ["cartao", "💳 Cartão", "bg-primary text-primary-foreground"],
-  ["dinheiro", "💵 Dinheiro", "bg-accent text-accent-foreground"],
+  ["pix", "Pix", "bg-pix-claro text-pix-texto"],
+  ["cartao", "Cartão", "bg-cartao-claro text-cartao-texto"],
+  ["dinheiro", "Dinheiro", "bg-sol-claro text-sol-texto"],
 ] as const;
+
+const IconeForma = ({ forma }: { forma: string }) =>
+  forma === "pix" ? (
+    <IconePix width={18} height={18} />
+  ) : forma === "cartao" ? (
+    <IconeCartao width={18} height={18} />
+  ) : (
+    <IconeDinheiro width={18} height={18} />
+  );
 
 function LancarPedido({ aoFechar }: { aoFechar: () => void }) {
   const { mesas, garcons, produtos } = useDados();
@@ -1560,78 +1726,15 @@ function LancarPedido({ aoFechar }: { aoFechar: () => void }) {
   const total = carrinho.total;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-background">
-      <div className="border-b-2 border-border bg-card px-4 py-3">
-        <div className="mx-auto flex max-w-3xl items-center justify-between">
-          <h2 className="text-2xl font-bold">Lançar pedido</h2>
-          <button onClick={aoFechar} className="btn-base border border-border">
-            Fechar
-          </button>
-        </div>
-      </div>
-
-      <div className="mx-auto w-full max-w-3xl flex-1 overflow-y-auto px-4 py-4">
-        <label className="block text-lg font-semibold">
-          Mesa
-          <select
-            value={mesaId}
-            onChange={(e) => setMesaId(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-3 text-lg font-semibold"
-          >
-            {[...mesas]
-              .sort((a, b) => a.numero - b.numero)
-              .map((m) => (
-                <option key={m.id} value={m.id}>
-                  Mesa {m.numero}
-                </option>
-              ))}
-          </select>
-        </label>
-
-        <label className="mt-4 block text-lg font-semibold">
-          Garçom
-          <select
-            value={garcomId}
-            onChange={(e) => setGarcomId(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-3 text-lg font-semibold"
-          >
-            {garcons.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.nome}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <p className="mt-4 text-lg font-semibold">Pagamento</p>
-        <div className="mt-1 grid grid-cols-3 gap-2">
-          {(
-            [
-              ["final", "Na conta"],
-              ["pix", "Pix agora"],
-              ["cartao", "Cartão"],
-            ] as const
-          ).map(([id, rotulo]) => (
-            <button
-              key={id}
-              onClick={() => setForma(id)}
-              className={`btn-base border ${
-                forma === id
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card"
-              }`}
-            >
-              {rotulo}
-            </button>
-          ))}
-        </div>
-
-        <ItensParaLancar produtos={produtos} carrinho={carrinho} />
-      </div>
-
-      <div className="border-t-2 border-border bg-card px-4 py-4">
-        <div className="mx-auto flex max-w-3xl items-center gap-3">
-          <span className="flex-1 text-2xl font-bold">{formatarReal(total)}</span>
+    <Folha
+      titulo="Lançar pedido"
+      aoFechar={aoFechar}
+      alta
+      rodape={
+        <div className="flex items-center gap-3">
+          <span className="flex-1 pl-1.5 font-display text-[22px] font-semibold">
+            {formatarReal(total)}
+          </span>
           <button
             disabled={linhas.length === 0 || enviando}
             onClick={async () => {
@@ -1657,20 +1760,70 @@ function LancarPedido({ aoFechar }: { aoFechar: () => void }) {
               }
               aoFechar();
             }}
-            className="btn-base bg-primary px-6 text-primary-foreground"
+            className="btn-base sombra-sol h-14 bg-accent px-6 text-accent-foreground"
           >
             {enviando ? "Enviando…" : "Registrar pedido"}
           </button>
         </div>
+      }
+    >
+      <div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm font-semibold text-muted-foreground">
+            Mesa
+            <select
+              value={mesaId}
+              onChange={(e) => setMesaId(e.target.value)}
+              className="mt-1 h-12 w-full rounded-full bg-card px-4 text-base font-semibold text-foreground shadow-[0_1px_2px_rgba(18,59,82,.08)]"
+            >
+              {[...mesas]
+                .sort((a, b) => a.numero - b.numero)
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    Mesa {m.numero}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label className="block text-sm font-semibold text-muted-foreground">
+            Garçom
+            <select
+              value={garcomId}
+              onChange={(e) => setGarcomId(e.target.value)}
+              className="mt-1 h-12 w-full rounded-full bg-card px-4 text-base font-semibold text-foreground shadow-[0_1px_2px_rgba(18,59,82,.08)]"
+            >
+              {garcons.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.nome}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <p className="mt-4 text-sm font-semibold text-muted-foreground">Pagamento</p>
+        <div className="mt-1">
+          <Segmentos
+            valor={forma}
+            aoMudar={setForma}
+            opcoes={[
+              ["final", "Na conta"],
+              ["pix", "Pix agora"],
+              ["cartao", "Cartão"],
+            ]}
+          />
+        </div>
+
+        <ItensParaLancar produtos={produtos} carrinho={carrinho} />
       </div>
-    </div>
+    </Folha>
   );
 }
 
 const PERGUNTAS: Array<[string, string]> = [
   [
     "Não escuto o som dos pedidos",
-    "O celular só libera o som depois de um toque. Abra a aba Cozinha e toque no botão grande 'Ativar som'. Deixe a tela da Cozinha aberta e o volume do aparelho no alto. Se trocar de aparelho ou recarregar a página, toque em 'Ativar som' de novo.",
+    "O celular só libera o som depois de um toque. Abra a Cozinha (barra de baixo) e toque em 'Ativar som', ou em qualquer lugar da tela. Deixe a tela da Cozinha aberta e o volume do aparelho no alto. Se trocar de aparelho ou recarregar a página, toque em 'Ativar som' de novo.",
   ],
   [
     "O cliente disse que pagou e não apareceu no Caixa",
@@ -1682,7 +1835,7 @@ const PERGUNTAS: Array<[string, string]> = [
   ],
   [
     "Como marco que um item acabou",
-    "Vá na aba Cardápio e toque no botão 'Disponível' do item: ele muda para 'Acabou'. Quem abrir o cardápio a partir daí já vê o item como 'acabou'; quem já estava com o cardápio aberto recebe um aviso se tentar pedir. Quando chegar mais, é só ligar de novo.",
+    "Em Mais › Cardápio, toque na chave 'Tem' do item: ela muda para 'Acabou'. Quem abrir o cardápio a partir daí já vê o item como 'acabou'; quem já estava com o cardápio aberto recebe um aviso se tentar pedir. Quando chegar mais, é só ligar de novo.",
   ],
   [
     "Esqueci o PIN",
@@ -1698,7 +1851,7 @@ const PERGUNTAS: Array<[string, string]> = [
   ],
   [
     "Como adiciono um garçom",
-    "Na aba Equipe, escreva o nome e a chave Pix do garçom e toque em adicionar. Ele passa a aparecer para o cliente escolher na hora da caixinha. Para tirar alguém, toque em remover.",
+    "Em Mais › Equipe, escreva o nome e a chave Pix do garçom e toque em adicionar. Ele passa a aparecer para o cliente escolher na hora da caixinha. Para tirar alguém, toque em remover.",
   ],
 ];
 
@@ -1707,8 +1860,7 @@ function AbaAjuda({ whatsapp }: { whatsapp: string }) {
 
   return (
     <section>
-      <h1 className="text-3xl font-bold">Ajuda</h1>
-      <p className="mt-1 text-base text-muted-foreground">Toque na pergunta para ver a resposta.</p>
+      <p className="text-sm text-muted-foreground">Toque na pergunta para ver a resposta.</p>
 
       <div className="mt-4 grid gap-3">
         {PERGUNTAS.map(([pergunta, resposta], i) => (
@@ -1716,12 +1868,14 @@ function AbaAjuda({ whatsapp }: { whatsapp: string }) {
             <button
               onClick={() => setAberta(aberta === i ? null : i)}
               aria-expanded={aberta === i}
-              className="flex w-full items-center justify-between gap-3 text-left text-xl font-bold"
+              className="flex min-h-11 w-full items-center justify-between gap-3 text-left font-display text-lg font-semibold"
             >
               {pergunta}
-              <span aria-hidden>{aberta === i ? "−" : "+"}</span>
+              <span className="text-mar-texto" aria-hidden>
+                {aberta === i ? <IconeMenosAjuda /> : <IconeMais />}
+              </span>
             </button>
-            {aberta === i && <p className="mt-3 text-lg leading-relaxed">{resposta}</p>}
+            {aberta === i && <p className="mt-2 leading-relaxed">{resposta}</p>}
           </article>
         ))}
       </div>
@@ -1731,7 +1885,7 @@ function AbaAjuda({ whatsapp }: { whatsapp: string }) {
           href={`https://wa.me/${whatsapp.replace(/\D/g, "")}`}
           target="_blank"
           rel="noreferrer"
-          className="btn-base mt-6 inline-flex bg-success px-6 py-5 text-xl text-success-foreground"
+          className="btn-base mt-6 h-[52px] w-full bg-pix-claro text-pix-texto"
         >
           Não resolveu? Fala com a gente
         </a>
@@ -1786,31 +1940,25 @@ function FecharMesa({ mesaId, aoFechar }: { mesaId: string; aoFechar: () => void
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-background">
-      <div className="border-b-2 border-border bg-card px-4 py-3">
-        <div className="mx-auto flex max-w-3xl items-center justify-between">
-          <h2 className="text-2xl font-bold">Mesa {mesa?.numero ?? "?"}</h2>
-          <button onClick={aoFechar} className="btn-base border border-border">
-            Fechar
-          </button>
-        </div>
-      </div>
-
-      <div className="mx-auto w-full max-w-3xl flex-1 overflow-y-auto px-4 py-4">
+    <Folha
+      titulo={`Mesa ${mesa?.numero ?? "?"}`}
+      subtitulo="Receber a conta e o serviço"
+      aoFechar={aoFechar}
+    >
+      <div>
         {r.emAberto > 0 && (
           <section className="card-praia p-4">
-            <h3 className="text-2xl font-bold">Conta: {formatarReal(r.emAberto)}</h3>
-            <p className="mt-1 text-lg">
-              {[...itens].map(([nome, q]) => `${q}× ${nome}`).join(", ")}
-            </p>
+            <h3 className="text-2xl">Conta: {formatarReal(r.emAberto)}</h3>
+            <p className="mt-1">{[...itens].map(([nome, q]) => `${q}× ${nome}`).join(", ")}</p>
             {r.fechamentoSolicitado && (
-              <p className="mt-2 rounded-xl bg-success/15 p-2 text-lg font-semibold">
-                O cliente avisou que pagou no Pix. Confere no banco 👍
+              <p className="mt-2 flex items-center gap-1.5 font-semibold text-pix-texto">
+                <IconePix width={18} height={18} />O cliente avisou que pagou no Pix. Confere no
+                banco.
               </p>
             )}
             <button
               onClick={() => setMostrarQrConta((v) => !v)}
-              className="mt-3 text-base font-semibold text-muted-foreground underline"
+              className="mt-2 h-11 font-semibold text-mar-texto"
             >
               {mostrarQrConta ? "Esconder QR do Pix" : "Mostrar QR do Pix pro cliente"}
             </button>
@@ -1826,15 +1974,16 @@ function FecharMesa({ mesaId, aoFechar }: { mesaId: string; aoFechar: () => void
                 />
               </div>
             )}
-            <p className="mt-4 text-lg font-semibold">Recebeu? Toca em como foi:</p>
+            <p className="mt-3 text-sm font-semibold">Fechar conta com</p>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {FORMAS_RECEBIMENTO.map(([forma, rotulo, cor]) => (
                 <button
                   key={forma}
                   disabled={salvando}
                   onClick={() => void fazer(() => fecharConta(mesaId, forma))}
-                  className={`btn-base px-2 ${cor}`}
+                  className={`btn-base h-[52px] px-2 ${cor}`}
                 >
+                  <IconeForma forma={forma} />
                   {rotulo}
                 </button>
               ))}
@@ -1844,22 +1993,24 @@ function FecharMesa({ mesaId, aoFechar }: { mesaId: string; aoFechar: () => void
 
         {r.servicoPendente > 0 && (
           <section className="card-praia mt-4 p-4">
-            <h3 className="text-2xl font-bold">Serviço: {formatarReal(r.servicoPendente)}</h3>
-            <p className="mt-1 text-base text-muted-foreground">
+            <h3 className="text-2xl">Serviço: {formatarReal(r.servicoPendente)}</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
               {barraca.servico_percentual}% de {formatarReal(r.consumo)} · opcional para o cliente
             </p>
-            <p className="mt-3 text-lg font-semibold">Quem atendeu?</p>
+            <p className="mt-3 font-semibold">Quem atendeu?</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {[...garcons, { id: "equipe", nome: "Equipe", chave_pix: "" }].map((g) => (
                 <button
                   key={g.id}
                   onClick={() => setGarcomId(g.id)}
-                  className={`btn-base border ${
+                  aria-pressed={garcomId === g.id}
+                  className={`flex h-12 items-center gap-1.5 rounded-full px-4 ${
                     garcomId === g.id
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-card"
+                      ? "bg-espuma font-semibold text-mar-texto ring-2 ring-inset ring-primary"
+                      : "bg-background"
                   }`}
                 >
+                  {garcomId === g.id && <IconeOk width={18} height={18} />}
                   {g.nome}
                 </button>
               ))}
@@ -1868,7 +2019,7 @@ function FecharMesa({ mesaId, aoFechar }: { mesaId: string; aoFechar: () => void
               <>
                 <button
                   onClick={() => setMostrarQrServico((v) => !v)}
-                  className="mt-3 text-base font-semibold text-muted-foreground underline"
+                  className="mt-2 h-11 font-semibold text-mar-texto"
                 >
                   {mostrarQrServico ? "Esconder QR" : `Mostrar QR do Pix de ${garcom.nome}`}
                 </button>
@@ -1886,7 +2037,7 @@ function FecharMesa({ mesaId, aoFechar }: { mesaId: string; aoFechar: () => void
                 )}
               </>
             )}
-            <p className="mt-4 text-lg font-semibold">
+            <p className="mt-3 text-sm font-semibold">
               {garcomId
                 ? "Recebeu o serviço? Toca em como foi:"
                 : "Primeiro, toca em quem atendeu."}
@@ -1906,8 +2057,9 @@ function FecharMesa({ mesaId, aoFechar }: { mesaId: string; aoFechar: () => void
                       ),
                     )
                   }
-                  className={`btn-base px-2 ${cor} disabled:opacity-40`}
+                  className={`btn-base h-[52px] px-2 ${cor} disabled:opacity-40`}
                 >
+                  <IconeForma forma={forma} />
                   {rotulo}
                 </button>
               ))}
@@ -1916,9 +2068,9 @@ function FecharMesa({ mesaId, aoFechar }: { mesaId: string; aoFechar: () => void
         )}
 
         {r.emAberto === 0 && r.servicoPendente === 0 && (
-          <p className="card-praia p-4 text-xl font-semibold">Tudo pago por aqui 🌊</p>
+          <p className="card-praia p-4 text-lg font-semibold">Tudo pago por aqui.</p>
         )}
       </div>
-    </div>
+    </Folha>
   );
 }

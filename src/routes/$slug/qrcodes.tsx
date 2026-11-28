@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
+import { NomeBoraMar, SimboloBoraMar } from "@/components/Icones";
 import { useCardapio } from "@/lib/store";
 
 export const Route = createFileRoute("/$slug/qrcodes")({
@@ -9,8 +10,7 @@ export const Route = createFileRoute("/$slug/qrcodes")({
       { title: "QR Codes das mesas — BóraMar" },
       {
         name: "description",
-        content:
-          "Página pronta para imprimir em A4 com quatro plaquinhas de QR Code por folha.",
+        content: "Página pronta para imprimir em A4 com quatro plaquinhas de QR Code por folha.",
       },
       { property: "og:title", content: "QR Codes das mesas — BóraMar" },
       {
@@ -25,9 +25,7 @@ export const Route = createFileRoute("/$slug/qrcodes")({
 function QrCodesPage() {
   const { slug } = Route.useParams();
   const { pronto, barraca, mesas } = useCardapio(slug);
-  const comQr = [...mesas]
-    .filter((m) => m.tem_qrcode)
-    .sort((a, b) => a.numero - b.numero);
+  const comQr = [...mesas].filter((m) => m.tem_qrcode).sort((a, b) => a.numero - b.numero);
   const [imagens, setImagens] = useState<Record<string, string>>({});
   const chaves = comQr.map((m) => m.id).join(",");
 
@@ -39,7 +37,7 @@ function QrCodesPage() {
         const url = `${window.location.origin}/${slug}/mesa/${m.numero}`;
         return [
           m.id,
-          await QRCode.toDataURL(url, { width: 600, margin: 1 }),
+          await QRCode.toDataURL(url, { width: 600, margin: 1, color: { dark: "#17407A" } }),
         ] as const;
       }),
     ).then((pares) => {
@@ -66,18 +64,14 @@ function QrCodesPage() {
       `}</style>
 
       <div className="sem-impressao mx-auto mb-5 flex max-w-3xl flex-wrap items-center gap-3">
-        <h1 className="flex-1 text-3xl font-bold">QR Codes das mesas</h1>
+        <h1 className="flex-1 text-[30px] leading-tight">QR Codes das mesas</h1>
         <button
           onClick={() => window.print()}
-          className="btn-base bg-primary text-primary-foreground"
+          className="btn-base sombra-sol bg-accent text-accent-foreground"
         >
           Imprimir
         </button>
-        <Link
-          to="/$slug/painel"
-          params={{ slug }}
-          className="btn-base border border-border bg-card"
-        >
+        <Link to="/$slug/painel" params={{ slug }} className="btn-base bg-espuma text-mar-texto">
           Voltar ao painel
         </Link>
       </div>
@@ -91,10 +85,14 @@ function QrCodesPage() {
           {comQr.map((m) => (
             <div
               key={m.id}
-              className="folha-qr card-praia flex flex-col items-center gap-2 p-4 text-center"
+              className="folha-qr flex flex-col items-center gap-2 rounded-3xl border border-border bg-card p-4 text-center"
               style={{ height: "128mm" }}
             >
-              <p className="text-lg font-bold">{barraca.nome}</p>
+              <div className="flex items-center gap-1.5">
+                <SimboloBoraMar tamanho={28} />
+                <NomeBoraMar className="text-xl" />
+              </div>
+              <p className="font-display text-lg font-semibold">{barraca.nome}</p>
               {imagens[m.id] ? (
                 <img
                   src={imagens[m.id]}
@@ -104,9 +102,9 @@ function QrCodesPage() {
               ) : (
                 <div className="h-40 w-40 animate-pulse rounded-xl bg-sand" />
               )}
-              <p className="text-5xl font-bold">Mesa {m.numero}</p>
+              <p className="font-display text-5xl font-bold">Mesa {m.numero}</p>
               <p className="text-base text-muted-foreground">
-                Aponte a câmera e peça da sua cadeira
+                Aponte a câmera, peça e pague no Pix
               </p>
             </div>
           ))}

@@ -21,9 +21,9 @@ export function TelaPin({
   return (
     <div className="min-h-screen">
       <AppHeader subtitulo={subtitulo} />
-      <main className="mx-auto max-w-3xl px-4 pt-8">
-        <h1 className="text-3xl font-bold">{titulo}</h1>
-        <p className="mt-2 text-lg text-muted-foreground">
+      <main className="mx-auto max-w-md px-4 pt-10">
+        <h1 className="text-[30px] leading-tight">{titulo}</h1>
+        <p className="mt-2 text-muted-foreground">
           Digite o PIN da barraca. Este aparelho fica lembrado por 30 dias.
         </p>
         <form
@@ -53,17 +53,20 @@ export function TelaPin({
             }}
             aria-label="PIN da barraca"
             placeholder="••••"
-            className="w-full rounded-2xl border border-border bg-card px-4 py-4 text-center text-3xl font-bold tracking-widest"
+            className="h-16 w-full rounded-full bg-card px-4 text-center font-display text-3xl font-semibold tracking-[0.3em] shadow-[0_1px_2px_rgba(18,59,82,.08)] outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
           />
           {erro && (
-            <p className="text-lg font-semibold text-destructive">
+            <p className="rounded-2xl bg-perigo-claro p-3 font-semibold text-destructive">
               PIN incorreto ou sem internet. Tente de novo.
             </p>
           )}
-          <button disabled={conferindo} className="btn-base bg-primary text-primary-foreground">
+          <button
+            disabled={conferindo}
+            className="btn-base sombra-sol h-14 bg-accent text-accent-foreground"
+          >
             {conferindo ? "Conferindo…" : "Entrar"}
           </button>
-          <Link to="/" className="btn-base border border-border bg-card">
+          <Link to="/" className="btn-base text-mar-texto">
             Voltar ao início
           </Link>
         </form>

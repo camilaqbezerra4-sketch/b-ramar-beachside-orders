@@ -37,9 +37,7 @@ export function AbaCardapio({ produtos }: { produtos: Produto[] }) {
 
   return (
     <>
-      <h1 className="text-3xl font-bold">Cardápio</h1>
-
-      <div className="card-praia mt-4 grid gap-3 p-4">
+      <div className="card-praia grid gap-3 p-4">
         <p className="text-lg font-bold">Adicionar item</p>
         <input
           value={nome}
@@ -98,7 +96,7 @@ export function AbaCardapio({ produtos }: { produtos: Produto[] }) {
                   if (novo && novo.trim() && novo.trim() !== c)
                     void renomearCategoria(c, novo.trim());
                 }}
-                className="btn-base border border-border bg-card"
+                className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
               >
                 Renomear
               </button>
@@ -200,20 +198,29 @@ export function AbaCardapio({ produtos }: { produtos: Produto[] }) {
                   <div className="flex flex-wrap gap-2">
                     <button
                       onClick={() => atualizarProduto(p.id, { disponivel: !p.disponivel })}
-                      aria-pressed={p.disponivel}
-                      className={`btn-base min-w-[7.5rem] ${
-                        p.disponivel
-                          ? "bg-success text-success-foreground"
-                          : "bg-muted text-muted-foreground"
+                      role="switch"
+                      aria-checked={p.disponivel}
+                      aria-label={
+                        p.disponivel ? `Marcar que ${p.nome} acabou` : `Marcar que ${p.nome} voltou`
+                      }
+                      className={`flex h-12 items-center gap-2 pl-2.5 pr-1.5 text-sm font-semibold ${
+                        p.disponivel ? "text-mar-texto" : "text-destructive"
                       }`}
                     >
-                      {p.disponivel ? "Disponível" : "Acabou"}
+                      {p.disponivel ? "Tem" : "Acabou"}
+                      <span
+                        className={`flex h-7 w-12 items-center rounded-full p-[3px] ${
+                          p.disponivel ? "justify-end bg-primary" : "bg-tracejado"
+                        }`}
+                      >
+                        <span className="h-[22px] w-[22px] rounded-full bg-white" />
+                      </span>
                     </button>
                     <button
                       disabled={i === 0}
                       onClick={() => void moverProduto(p.id, -1)}
                       aria-label={`Subir ${p.nome}`}
-                      className="btn-base border border-border bg-card"
+                      className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
                     >
                       ↑
                     </button>
@@ -221,7 +228,7 @@ export function AbaCardapio({ produtos }: { produtos: Produto[] }) {
                       disabled={i === daCategoria.length - 1}
                       onClick={() => void moverProduto(p.id, 1)}
                       aria-label={`Descer ${p.nome}`}
-                      className="btn-base border border-border bg-card"
+                      className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
                     >
                       ↓
                     </button>
@@ -230,7 +237,7 @@ export function AbaCardapio({ produtos }: { produtos: Produto[] }) {
                         if (window.confirm(`Remover ${p.nome} do cardápio?`))
                           void removerProduto(p.id);
                       }}
-                      className="btn-base border border-border bg-card text-destructive"
+                      className="btn-base bg-perigo-claro text-destructive"
                     >
                       Remover
                     </button>
@@ -254,8 +261,7 @@ export function AbaEquipe() {
 
   return (
     <>
-      <h1 className="text-3xl font-bold">Equipe</h1>
-      <div className="card-praia mt-4 grid gap-3 p-4">
+      <div className="card-praia grid gap-3 p-4">
         <p className="text-lg font-bold">Adicionar garçom</p>
         <input
           value={nome}
@@ -327,7 +333,7 @@ function CartaoGarcom({ garcom: g }: { garcom: { id: string; nome: string; chave
               setPix(g.chave_pix);
               setEditando(false);
             }}
-            className="btn-base border border-border bg-card"
+            className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
           >
             Cancelar
           </button>
@@ -350,7 +356,7 @@ function CartaoGarcom({ garcom: g }: { garcom: { id: string; nome: string; chave
           setPix(g.chave_pix);
           setEditando(true);
         }}
-        className="btn-base border border-border bg-card"
+        className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
       >
         Editar
       </button>
@@ -358,7 +364,7 @@ function CartaoGarcom({ garcom: g }: { garcom: { id: string; nome: string; chave
         onClick={() => {
           if (window.confirm(`Remover ${g.nome} da equipe?`)) void removerGarcom(g.id);
         }}
-        className="btn-base border border-border bg-card text-destructive"
+        className="btn-base bg-perigo-claro text-destructive"
       >
         Remover
       </button>

@@ -429,8 +429,10 @@ export function useSituacaoPedido(pedidoId: string, ativo: boolean) {
         const s = await situacaoPedido({ data: { id: pedidoId } });
         if (!vivo) return;
         if (s) setSituacao(s);
-        // saiu da espera (confirmado, na conta ou encerrado): nada mais a avisar
-        if (s && s.status !== "novo") return;
+        // acompanha até chegar na mesa (ou ser encerrado)
+        if (s && ["entregue", "cancelado", "expirado"].includes(s.status)) return;
+        if (vivo) timer = setTimeout(consultar, s && s.status !== "novo" ? 8000 : 5000);
+        return;
       } catch {
         // sem sinal: tenta de novo
       }

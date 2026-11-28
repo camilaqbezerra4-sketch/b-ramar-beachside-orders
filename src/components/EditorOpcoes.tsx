@@ -49,7 +49,7 @@ export function EditorOpcoes({ produto }: { produto: Produto }) {
     return (
       <button
         onClick={() => setAberto(true)}
-        className="btn-base border border-border bg-card text-left"
+        className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)] text-left"
       >
         {grupos.length
           ? `Escolhas: ${grupos.map((g) => g.nome).join(", ")} (${total} opções) · editar`
@@ -68,7 +68,7 @@ export function EditorOpcoes({ produto }: { produto: Produto }) {
             setMudou(false);
             setAberto(false);
           }}
-          className="btn-base border border-border bg-card"
+          className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
         >
           Fechar
         </button>
@@ -82,7 +82,7 @@ export function EditorOpcoes({ produto }: { produto: Produto }) {
           </p>
           <button
             onClick={() => editar(() => modeloCaipirinha())}
-            className="btn-base bg-primary text-primary-foreground"
+            className="btn-base bg-espuma text-mar-texto"
           >
             Usar modelo caipirinha (bebida + frutas)
           </button>
@@ -103,7 +103,7 @@ export function EditorOpcoes({ produto }: { produto: Produto }) {
                 if (window.confirm(`Apagar o grupo ${g.nome}?`))
                   editar((l) => l.filter((_, i) => i !== gi));
               }}
-              className="btn-base border border-border text-destructive"
+              className="btn-base bg-perigo-claro text-destructive"
             >
               Apagar grupo
             </button>
@@ -204,7 +204,7 @@ export function EditorOpcoes({ produto }: { produto: Produto }) {
                     )
                   }
                   aria-label={`Tirar ${it.nome}`}
-                  className="btn-base border border-border px-3 text-destructive"
+                  className="btn-base bg-perigo-claro px-3 text-destructive"
                 >
                   ✕
                 </button>
@@ -234,7 +234,7 @@ export function EditorOpcoes({ produto }: { produto: Produto }) {
                 });
                 setNovoItem((n) => ({ ...n, [g.id]: "" }));
               }}
-              className="btn-base border border-border bg-card"
+              className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
             >
               Adicionar
             </button>
@@ -255,7 +255,7 @@ export function EditorOpcoes({ produto }: { produto: Produto }) {
               return [...l, { id, nome: nome.trim(), min: 1, max: 1, precoMistura: 0, itens: [] }];
             });
           }}
-          className="btn-base border border-border bg-card"
+          className="btn-base bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
         >
           + Grupo de escolha
         </button>
