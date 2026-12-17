@@ -62,6 +62,36 @@ export type Database = {
         }
         Relationships: []
       }
+      eventos_uso: {
+        Row: {
+          id: string
+          barraca_id: string
+          sessao: string
+          tipo: string
+          mesa_id: string | null
+          detalhe: string
+          criado_em: string
+        }
+        Insert: {
+          id?: string
+          barraca_id: string
+          sessao: string
+          tipo: string
+          mesa_id?: string | null
+          detalhe?: string
+          criado_em?: string
+        }
+        Update: {
+          id?: string
+          barraca_id?: string
+          sessao?: string
+          tipo?: string
+          mesa_id?: string | null
+          detalhe?: string
+          criado_em?: string
+        }
+        Relationships: []
+      }
       garcons: {
         Row: {
           barraca_id: string
@@ -227,6 +257,11 @@ export type Database = {
       }
       pedidos: {
         Row: {
+          liberado_em: string | null
+          preparo_em: string | null
+          pronto_em: string | null
+          entregue_em: string | null
+          encerrado_em: string | null
           movido_em: string | null
           barraca_id: string
           criado_em: string
@@ -245,6 +280,11 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          liberado_em?: string | null
+          preparo_em?: string | null
+          pronto_em?: string | null
+          entregue_em?: string | null
+          encerrado_em?: string | null
           movido_em?: string | null
           barraca_id: string
           criado_em?: string
@@ -263,6 +303,11 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          liberado_em?: string | null
+          preparo_em?: string | null
+          pronto_em?: string | null
+          entregue_em?: string | null
+          encerrado_em?: string | null
           movido_em?: string | null
           barraca_id?: string
           criado_em?: string

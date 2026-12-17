@@ -22,8 +22,11 @@ import {
   avisoDoPedido,
   criarPedido,
   formatarReal,
+  motivoDoErro,
+  novoPedidoNaVisita,
   pedidosPendentes,
   pixServicoDoGarcom,
+  registrarUso,
   useCardapio,
   useSituacaoMesa,
   useSituacaoPedido,
@@ -141,6 +144,19 @@ function ClientePage() {
   /** item com escolhas abre a folha; sem escolhas entra direto */
   const pedirMais = (p: Produto) => (comEscolhas(p) ? setEscolhendo(p) : carrinho.adicionar(p));
 
+  // indicadores do piloto: abriu o cardápio, pôs o primeiro item, abriu o pedido
+  const mesaId = mesa?.id;
+  useEffect(() => {
+    if (mesaId) registrarUso(slug, "abriu", { mesaId });
+  }, [slug, mesaId]);
+  const temItens = carrinho.quantidadeTotal > 0;
+  useEffect(() => {
+    if (temItens && mesaId) registrarUso(slug, "adicionou", { mesaId });
+  }, [temItens, slug, mesaId]);
+  useEffect(() => {
+    if (folha === "pedido" && mesaId) registrarUso(slug, "abriu_pedido", { mesaId });
+  }, [folha, slug, mesaId]);
+
   // sem itens, a folha do pedido não tem o que mostrar
   useEffect(() => {
     if (folha === "pedido" && linhas.length === 0) setFolha(null);
@@ -177,6 +193,8 @@ function ClientePage() {
       })),
     });
     setEnviando(false);
+    const motivo = motivoDoErro(r);
+    if (motivo) registrarUso(slug, "erro", { mesaId: mesa.id, detalhe: motivo });
     const problema = avisoDoPedido(r);
     if (problema) {
       setAviso(problema);
@@ -188,6 +206,8 @@ function ClientePage() {
       }
       return;
     }
+    registrarUso(slug, "enviou", { mesaId: mesa.id, detalhe: forma });
+    novoPedidoNaVisita();
     const total =
       !r.pendente && "resultado" in r && r.resultado.ok ? r.resultado.total : totalPedido;
     setRecado(null);
@@ -762,7 +782,11 @@ function ClientePage() {
         />
       )}
 
-      <SuporteWhatsApp numero={barraca.whatsapp_suporte} alto={!!pilula} />
+      <SuporteWhatsApp
+        numero={barraca.whatsapp_suporte}
+        alto={!!pilula}
+        aoTocar={() => registrarUso(slug, "ajuda", { mesaId: mesa.id, detalhe: "whatsapp" })}
+      />
     </div>
   );
 }

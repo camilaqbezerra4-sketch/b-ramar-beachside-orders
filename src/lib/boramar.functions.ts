@@ -16,6 +16,7 @@ import {
   type Escolhas,
 } from "./opcoes";
 import type { Json } from "@/integrations/supabase/types";
+import { calcularIndicadores, diaDe } from "./indicadores";
 
 const HORA = 60 * 60 * 1000;
 /** Pedidos carregados para a operação do dia (Caixa, Cozinha, Mesas, Garçom). */
@@ -1198,4 +1199,128 @@ export const acaoPainel = createServerFn({ method: "POST" })
         throw new Error("Ação desconhecida.");
     }
     return { ok: true as const };
+  });
+
+// ---------- indicadores do piloto ----------
+
+const TIPOS_EVENTO = [
+  "abriu",
+  "adicionou",
+  "abriu_pedido",
+  "enviou",
+  "erro",
+  "ajuda",
+  "ajuda_painel",
+];
+// guarda por alguns minutos o id de cada estabelecimento já procurado pelo slug
+const idPorSlug = new Map<string, { id: string | null; ate: number }>();
+
+/** Registra um acontecimento de uso do cardápio. Nunca falha para quem chamou. */
+export const registrarEvento = createServerFn({ method: "POST" })
+  .inputValidator(
+    (d: {
+      slug: string;
+      sessao: string;
+      tipo: string;
+      mesaId?: string | null;
+      detalhe?: string;
+    }) => ({
+      slug: texto(d?.slug, 60),
+      sessao: texto(d?.sessao, 40),
+      tipo: texto(d?.tipo, 20),
+      mesaId: ehUuid(d?.mesaId) ? (d.mesaId as string) : null,
+      detalhe: texto(d?.detalhe ?? "", 120),
+    }),
+  )
+  .handler(async ({ data }) => {
+    try {
+      if (!TIPOS_EVENTO.includes(data.tipo) || !/^[a-z0-9-]{8,40}$/i.test(data.sessao))
+        return { ok: false };
+      let cache = idPorSlug.get(data.slug);
+      if (!cache || cache.ate < Date.now()) {
+        const b = await barracaPorSlug(data.slug);
+        cache = { id: b?.ativa ? b.id : null, ate: Date.now() + 5 * 60 * 1000 };
+        idPorSlug.set(data.slug, cache);
+      }
+      if (!cache.id) return { ok: false };
+      const sb = await db();
+      let mesaId = data.mesaId;
+      if (mesaId) {
+        const { data: m } = await sb
+          .from("mesas")
+          .select("id")
+          .eq("id", mesaId)
+          .eq("barraca_id", cache.id)
+          .maybeSingle();
+        mesaId = m?.id ?? null;
+      }
+      const { error } = await sb.from("eventos_uso").insert({
+        barraca_id: cache.id,
+        sessao: data.sessao,
+        tipo: data.tipo,
+        mesa_id: mesaId,
+        detalhe: data.detalhe,
+      });
+      if (error) console.error("BóraMar: evento não registrado", error.message);
+      return { ok: !error };
+    } catch (e) {
+      console.error("BóraMar: evento não registrado", e);
+      return { ok: false };
+    }
+  });
+
+/** Indicadores do piloto de um período (até 90 dias), só para o painel. */
+export const carregarIndicadores = createServerFn({ method: "GET" })
+  .inputValidator((d: { slug: string; dias: number }) => ({
+    slug: texto(d?.slug, 60),
+    dias: Math.max(1, Math.min(90, Math.floor(numero(d?.dias) || 7))),
+  }))
+  .handler(async ({ data }) => {
+    const barraca = await barracaPorSlug(data.slug);
+    if (!barraca) throw new Error("Barraca não encontrada.");
+    await exigirOperacao(barraca.id);
+    const sb = await db();
+    // começa à meia-noite de Recife (UTC-3) de (dias - 1) dias atrás
+    const hojeRecife = diaDe(new Date().toISOString());
+    const inicio = new Date(`${hojeRecife}T00:00:00-03:00`);
+    inicio.setUTCDate(inicio.getUTCDate() - (data.dias - 1));
+    const desde = inicio.toISOString();
+    const [pedidos, eventos] = await Promise.all([
+      sb
+        .from("pedidos")
+        .select(
+          "status, origem, criado_em, liberado_em, preparo_em, pronto_em, entregue_em, total, pago, itens_pedido(produto_id, nome_produto, quantidade)",
+        )
+        .eq("barraca_id", barraca.id)
+        .gte("criado_em", desde)
+        .limit(20000),
+      sb
+        .from("eventos_uso")
+        .select("sessao, tipo, detalhe, criado_em")
+        .eq("barraca_id", barraca.id)
+        .gte("criado_em", desde)
+        .order("criado_em")
+        .limit(50000),
+    ]);
+    if (pedidos.error) throw pedidos.error;
+    if (eventos.error) throw eventos.error;
+    return calcularIndicadores(
+      (pedidos.data ?? []).map((p) => ({
+        status: p.status,
+        origem: p.origem,
+        criado_em: p.criado_em,
+        liberado_em: p.liberado_em,
+        preparo_em: p.preparo_em,
+        pronto_em: p.pronto_em,
+        entregue_em: p.entregue_em,
+        total: Number(p.total),
+        pago: p.pago,
+        itens: (p.itens_pedido ?? []).map((i) => ({
+          produto_id: i.produto_id,
+          nome_produto: i.nome_produto,
+          quantidade: i.quantidade,
+        })),
+      })),
+      eventos.data ?? [],
+    );
   });

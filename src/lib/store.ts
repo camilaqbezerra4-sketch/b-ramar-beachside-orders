@@ -7,10 +7,12 @@ import {
   avisarServicoPago,
   carregarCardapio,
   carregarHistorico,
+  carregarIndicadores,
   carregarPainel,
   entrarPainel,
   enviarPedido,
   pixDoServico,
+  registrarEvento,
   sairPainel,
   situacaoMesa,
   situacaoPedido,
@@ -670,3 +672,97 @@ export function avisoDoPedido(r: RespostaPedido): string | null {
 
 export const formatarReal = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+// =====================================================================
+// Indicadores do piloto
+// =====================================================================
+
+export type TipoEvento =
+  "abriu" | "adicionou" | "abriu_pedido" | "enviou" | "erro" | "ajuda" | "ajuda_painel";
+
+const UNICOS_POR_VISITA: TipoEvento[] = ["abriu", "adicionou", "abriu_pedido"];
+const jaRegistrados = new Set<string>();
+
+/** Número aleatório desta visita (vale para a aba do navegador; não identifica a pessoa). */
+function sessaoDaVisita() {
+  const chave = "boramar:visita";
+  try {
+    const salva = sessionStorage.getItem(chave);
+    if (salva) return salva;
+    const nova = crypto.randomUUID();
+    sessionStorage.setItem(chave, nova);
+    return nova;
+  } catch {
+    return (sessaoSemArmazenamento ??= crypto.randomUUID());
+  }
+}
+let sessaoSemArmazenamento: string | undefined;
+
+/** Registra um acontecimento de uso, sem atrapalhar a tela se falhar. */
+export function registrarUso(
+  slug: string,
+  tipo: TipoEvento,
+  extra: { mesaId?: string | null; detalhe?: string } = {},
+) {
+  if (typeof window === "undefined" || !slug) return;
+  const sessao = sessaoDaVisita();
+  if (UNICOS_POR_VISITA.includes(tipo)) {
+    const chave = `${sessao}:${tipo}`;
+    try {
+      if (jaRegistrados.has(chave) || sessionStorage.getItem(`boramar:uso:${tipo}`)) return;
+      sessionStorage.setItem(`boramar:uso:${tipo}`, "1");
+    } catch {
+      if (jaRegistrados.has(chave)) return;
+    }
+    jaRegistrados.add(chave);
+  }
+  void registrarEvento({
+    data: { slug, sessao, tipo, mesaId: extra.mesaId ?? null, detalhe: extra.detalhe ?? "" },
+  }).catch(() => {
+    /* sem sinal: o indicador perde este registro, o pedido segue normal */
+  });
+}
+
+/** O "adicionou" e o "abriu_pedido" valem de novo depois que a pessoa envia um pedido. */
+export function novoPedidoNaVisita() {
+  try {
+    sessionStorage.removeItem("boramar:uso:adicionou");
+    sessionStorage.removeItem("boramar:uso:abriu_pedido");
+  } catch {
+    /* nada */
+  }
+  for (const k of [...jaRegistrados])
+    if (k.endsWith(":adicionou") || k.endsWith(":abriu_pedido")) jaRegistrados.delete(k);
+}
+
+/** Motivo curto de um pedido que não entrou (para o indicador de erros). */
+export function motivoDoErro(r: RespostaPedido): string {
+  if (r.pendente) return "rede";
+  if ("erro" in r) return "servidor";
+  return r.resultado.ok ? "" : r.resultado.motivo;
+}
+
+export type IndicadoresPiloto = Awaited<ReturnType<typeof carregarIndicadores>>;
+
+/** Indicadores do piloto de um período, sob demanda. */
+export function useIndicadores(dias: number) {
+  const slug = slugAtivo;
+  const [dados, setDados] = useState<IndicadoresPiloto | null>(null);
+  const [erro, setErro] = useState(false);
+  useEffect(() => {
+    if (!slug) return;
+    let ativo = true;
+    setErro(false);
+    setDados(null);
+    carregarIndicadores({ data: { slug, dias } })
+      .then((r) => ativo && setDados(r))
+      .catch((e) => {
+        console.error("BóraMar: falha ao carregar indicadores", e);
+        if (ativo) setErro(true);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [slug, dias]);
+  return { dados, carregando: !dados && !erro, erro };
+}

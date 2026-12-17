@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import QRCode from "qrcode";
 import { AppHeader } from "@/components/AppHeader";
 import { Folha } from "@/components/Folha";
+import { IndicadoresPilotoTela } from "@/components/IndicadoresPiloto";
 import {
   IconeBaixar,
   IconeCartao,
@@ -39,6 +40,7 @@ import {
   trocarMesa,
   recusarConta,
   registrarServico,
+  registrarUso,
   sairDoPainel,
   useDados,
   useHistorico,
@@ -573,7 +575,7 @@ function PainelPage() {
               {mais === "cardapio" && <AbaCardapio produtos={produtos} />}
               {mais === "equipe" && <AbaEquipe />}
               {mais === "historico" && <AbaHistorico />}
-              {mais === "ajuda" && <AbaAjuda whatsapp={barraca.whatsapp_suporte} />}
+              {mais === "ajuda" && <AbaAjuda whatsapp={barraca.whatsapp_suporte} slug={slug} />}
             </div>
           </div>
         )}
@@ -1255,6 +1257,7 @@ interface ResumoGrupo {
 
 function AbaResultados() {
   const { mesas, garcons, barraca, produtos } = useDados();
+  const [visao, setVisao] = useState<"vendas" | "piloto">("vendas");
   // 1 = hoje
   const [dias, setDias] = useState(7);
   const historico = useHistorico(dias);
@@ -1446,167 +1449,192 @@ function AbaResultados() {
   return (
     <div className="grid gap-[18px]">
       <h1 className="text-[30px] leading-tight">Resultados</h1>
-      <div className="-mt-1.5">
-        <Segmentos
-          valor={String(dias)}
-          aoMudar={(v) => setDias(Number(v))}
-          opcoes={[
-            ["1", "Hoje"],
-            ["7", "7 dias"],
-            ["30", "30 dias"],
-            ["90", "90 dias"],
-          ]}
-        />
-      </div>
-      {historico.carregando && <p className="text-muted-foreground">Carregando…</p>}
-      {historico.erro && (
-        <p className="text-destructive">
-          Não deu para carregar. Confira a internet e abra a aba de novo.
-        </p>
-      )}
-
-      <section className="card-praia p-[18px]">
-        {temLucro ? (
-          <>
-            <p className="text-sm text-muted-foreground">Lucro {nomePeriodo}</p>
-            <p className="font-display text-[40px] font-semibold leading-tight tracking-tight">
-              {formatarReal(lucro)}
-            </p>
-            <div
-              className="mb-2.5 mt-3.5 flex h-3 overflow-hidden rounded-full bg-primary"
-              role="img"
-              aria-label={`Custo é ${fracaoCusto}% das vendas`}
-            >
-              <div className="bg-accent" style={{ width: `${fracaoCusto}%` }} />
-            </div>
-            <div className="flex flex-wrap justify-between gap-2 text-sm">
-              <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-accent" aria-hidden />
-                Custo <strong>{formatarReal(rPeriodo.total.custo)}</strong>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-primary" aria-hidden />
-                Vendas <strong>{formatarReal(rPeriodo.total.receitaComCusto)}</strong>
-              </span>
-            </div>
-            {rPeriodo.total.unidadesSemCusto > 0 && (
-              <p className="mt-2 text-[13px] text-muted-foreground">
-                {rPeriodo.total.unidadesSemCusto} unidade(s) vendida(s) sem custo cadastrado ficaram
-                de fora do lucro. Total vendido {nomePeriodo}:{" "}
-                {formatarReal(rPeriodo.total.faturamento)}.
-              </p>
-            )}
-          </>
-        ) : (
-          <>
-            <p className="text-sm text-muted-foreground">Vendas {nomePeriodo}</p>
-            <p className="font-display text-[40px] font-semibold leading-tight tracking-tight">
-              {formatarReal(rPeriodo.total.faturamento)}
-            </p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {temCusto
-                ? "O custo vale para as vendas feitas depois de cadastrado. As próximas já entram no lucro."
-                : "Cadastre o custo dos itens (Mais › Cardápio, campo “Custo R$”) para ver o lucro aqui."}
-            </p>
-          </>
-        )}
-      </section>
-
-      <section className="grid gap-2">
-        <h2 className="text-lg">Por garçom</h2>
-        <div className="card-praia overflow-x-auto px-4 py-1 tabular-nums">
-          <table className="w-full min-w-[300px] text-left">
-            <thead>
-              <tr className="border-b border-border text-[13px] text-muted-foreground">
-                <th className="py-2.5 font-normal">
-                  <span className="sr-only">Garçom</span>
-                </th>
-                <th className="py-2.5 text-right font-normal">Vendas</th>
-                {barraca.servico_percentual > 0 && (
-                  <th className="py-2.5 text-right font-normal">Serviço</th>
-                )}
-                <th className="py-2.5 text-right font-normal">Caixinha</th>
-              </tr>
-            </thead>
-            <tbody>
-              {porGarcom.map((g) => (
-                <tr key={g.nome} className="border-b border-border last:border-0">
-                  <td className="py-3 font-semibold">{g.nome}</td>
-                  <td className="py-3 text-right">{numeroBr(g.vendas)}</td>
-                  {barraca.servico_percentual > 0 && (
-                    <td className="py-3 text-right">{numeroBr(g.servico)}</td>
-                  )}
-                  <td className="py-3 text-right">{numeroBr(g.caixinha)}</td>
-                </tr>
-              ))}
-              {porGarcom.length === 0 && (
-                <tr>
-                  <td className="py-3 text-muted-foreground" colSpan={4}>
-                    Cadastre a equipe em Mais › Equipe.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        <p className="text-[13px] text-muted-foreground">
-          Valores em R$. Vendas sem caixinha; só pedidos pagos.
-        </p>
-      </section>
-
-      <section>
-        <h2 className="text-lg">Fechamento de hoje</h2>
-        <p className="text-sm text-muted-foreground">Confira cada valor antes de ir embora.</p>
-        <Quadro>
-          <Linha rotulo="Pix" dica="confira no app do banco" valor={rDia.total.pix} />
-          <Linha rotulo="Cartão" dica="confira na maquininha" valor={rDia.total.cartao} />
-          <Linha rotulo="Dinheiro" dica="confira no caixa" valor={rDia.total.dinheiro} />
-          <Linha rotulo="Total vendido" valor={rDia.total.faturamento} forte />
-        </Quadro>
-        {(servicoHoje > 0 || caixinhaHoje > 0 || aReceber > 0) && (
-          <Quadro>
-            {servicoHoje > 0 && (
-              <Linha rotulo="Serviço dos garçons" dica="não entra no total" valor={servicoHoje} />
-            )}
-            {caixinhaHoje > 0 && (
-              <Linha rotulo="Caixinha dos garçons" dica="não entra no total" valor={caixinhaHoje} />
-            )}
-            {aReceber > 0 && (
-              <Linha rotulo="A receber" dica="contas ainda abertas" valor={aReceber} />
-            )}
-          </Quadro>
-        )}
-      </section>
-
-      {temLucro && rankingLucro.length > 0 && (
-        <section>
-          <h2 className="text-lg">O que mais deixou lucro {nomePeriodo}</h2>
-          <Quadro>
-            {rankingLucro.slice(0, 10).map((x) => (
-              <Linha
-                key={x.nome}
-                rotulo={x.nome}
-                dica={`${x.qtd} vendido(s) · margem ${x.receita > 0 ? Math.round((x.lucro / x.receita) * 100) : 0}%`}
-                valor={x.lucro}
-              />
-            ))}
-          </Quadro>
-          <p className="mt-2 text-[13px] text-muted-foreground">
-            Estimativa: usa o custo cadastrado do item na hora da venda. Acréscimos de escolhas
-            (ex.: vodka) entram só no preço.
-          </p>
-        </section>
-      )}
-
-      <Bloco
-        titulo={dias === 1 ? "Mais números de hoje" : `Mais números · ${dias} dias`}
-        r={rPeriodo}
+      <Segmentos
+        valor={visao}
+        aoMudar={setVisao}
+        opcoes={[
+          ["vendas", "Vendas"],
+          ["piloto", "Indicadores do piloto"],
+        ]}
       />
+      {visao === "piloto" ? (
+        <IndicadoresPilotoTela />
+      ) : (
+        <>
+          <div className="-mt-1.5">
+            <Segmentos
+              valor={String(dias)}
+              aoMudar={(v) => setDias(Number(v))}
+              opcoes={[
+                ["1", "Hoje"],
+                ["7", "7 dias"],
+                ["30", "30 dias"],
+                ["90", "90 dias"],
+              ]}
+            />
+          </div>
+          {historico.carregando && <p className="text-muted-foreground">Carregando…</p>}
+          {historico.erro && (
+            <p className="text-destructive">
+              Não deu para carregar. Confira a internet e abra a aba de novo.
+            </p>
+          )}
 
-      <button onClick={exportarCsv} className="btn-base h-[52px] w-full bg-espuma text-mar-texto">
-        <IconeBaixar width={18} height={18} />
-        Baixar planilha do período (CSV)
-      </button>
+          <section className="card-praia p-[18px]">
+            {temLucro ? (
+              <>
+                <p className="text-sm text-muted-foreground">Lucro {nomePeriodo}</p>
+                <p className="font-display text-[40px] font-semibold leading-tight tracking-tight">
+                  {formatarReal(lucro)}
+                </p>
+                <div
+                  className="mb-2.5 mt-3.5 flex h-3 overflow-hidden rounded-full bg-primary"
+                  role="img"
+                  aria-label={`Custo é ${fracaoCusto}% das vendas`}
+                >
+                  <div className="bg-accent" style={{ width: `${fracaoCusto}%` }} />
+                </div>
+                <div className="flex flex-wrap justify-between gap-2 text-sm">
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-accent" aria-hidden />
+                    Custo <strong>{formatarReal(rPeriodo.total.custo)}</strong>
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-primary" aria-hidden />
+                    Vendas <strong>{formatarReal(rPeriodo.total.receitaComCusto)}</strong>
+                  </span>
+                </div>
+                {rPeriodo.total.unidadesSemCusto > 0 && (
+                  <p className="mt-2 text-[13px] text-muted-foreground">
+                    {rPeriodo.total.unidadesSemCusto} unidade(s) vendida(s) sem custo cadastrado
+                    ficaram de fora do lucro. Total vendido {nomePeriodo}:{" "}
+                    {formatarReal(rPeriodo.total.faturamento)}.
+                  </p>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">Vendas {nomePeriodo}</p>
+                <p className="font-display text-[40px] font-semibold leading-tight tracking-tight">
+                  {formatarReal(rPeriodo.total.faturamento)}
+                </p>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {temCusto
+                    ? "O custo vale para as vendas feitas depois de cadastrado. As próximas já entram no lucro."
+                    : "Cadastre o custo dos itens (Mais › Cardápio, campo “Custo R$”) para ver o lucro aqui."}
+                </p>
+              </>
+            )}
+          </section>
+
+          <section className="grid gap-2">
+            <h2 className="text-lg">Por garçom</h2>
+            <div className="card-praia overflow-x-auto px-4 py-1 tabular-nums">
+              <table className="w-full min-w-[300px] text-left">
+                <thead>
+                  <tr className="border-b border-border text-[13px] text-muted-foreground">
+                    <th className="py-2.5 font-normal">
+                      <span className="sr-only">Garçom</span>
+                    </th>
+                    <th className="py-2.5 text-right font-normal">Vendas</th>
+                    {barraca.servico_percentual > 0 && (
+                      <th className="py-2.5 text-right font-normal">Serviço</th>
+                    )}
+                    <th className="py-2.5 text-right font-normal">Caixinha</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {porGarcom.map((g) => (
+                    <tr key={g.nome} className="border-b border-border last:border-0">
+                      <td className="py-3 font-semibold">{g.nome}</td>
+                      <td className="py-3 text-right">{numeroBr(g.vendas)}</td>
+                      {barraca.servico_percentual > 0 && (
+                        <td className="py-3 text-right">{numeroBr(g.servico)}</td>
+                      )}
+                      <td className="py-3 text-right">{numeroBr(g.caixinha)}</td>
+                    </tr>
+                  ))}
+                  {porGarcom.length === 0 && (
+                    <tr>
+                      <td className="py-3 text-muted-foreground" colSpan={4}>
+                        Cadastre a equipe em Mais › Equipe.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[13px] text-muted-foreground">
+              Valores em R$. Vendas sem caixinha; só pedidos pagos.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-lg">Fechamento de hoje</h2>
+            <p className="text-sm text-muted-foreground">Confira cada valor antes de ir embora.</p>
+            <Quadro>
+              <Linha rotulo="Pix" dica="confira no app do banco" valor={rDia.total.pix} />
+              <Linha rotulo="Cartão" dica="confira na maquininha" valor={rDia.total.cartao} />
+              <Linha rotulo="Dinheiro" dica="confira no caixa" valor={rDia.total.dinheiro} />
+              <Linha rotulo="Total vendido" valor={rDia.total.faturamento} forte />
+            </Quadro>
+            {(servicoHoje > 0 || caixinhaHoje > 0 || aReceber > 0) && (
+              <Quadro>
+                {servicoHoje > 0 && (
+                  <Linha
+                    rotulo="Serviço dos garçons"
+                    dica="não entra no total"
+                    valor={servicoHoje}
+                  />
+                )}
+                {caixinhaHoje > 0 && (
+                  <Linha
+                    rotulo="Caixinha dos garçons"
+                    dica="não entra no total"
+                    valor={caixinhaHoje}
+                  />
+                )}
+                {aReceber > 0 && (
+                  <Linha rotulo="A receber" dica="contas ainda abertas" valor={aReceber} />
+                )}
+              </Quadro>
+            )}
+          </section>
+
+          {temLucro && rankingLucro.length > 0 && (
+            <section>
+              <h2 className="text-lg">O que mais deixou lucro {nomePeriodo}</h2>
+              <Quadro>
+                {rankingLucro.slice(0, 10).map((x) => (
+                  <Linha
+                    key={x.nome}
+                    rotulo={x.nome}
+                    dica={`${x.qtd} vendido(s) · margem ${x.receita > 0 ? Math.round((x.lucro / x.receita) * 100) : 0}%`}
+                    valor={x.lucro}
+                  />
+                ))}
+              </Quadro>
+              <p className="mt-2 text-[13px] text-muted-foreground">
+                Estimativa: usa o custo cadastrado do item na hora da venda. Acréscimos de escolhas
+                (ex.: vodka) entram só no preço.
+              </p>
+            </section>
+          )}
+
+          <Bloco
+            titulo={dias === 1 ? "Mais números de hoje" : `Mais números · ${dias} dias`}
+            r={rPeriodo}
+          />
+
+          <button
+            onClick={exportarCsv}
+            className="btn-base h-[52px] w-full bg-espuma text-mar-texto"
+          >
+            <IconeBaixar width={18} height={18} />
+            Baixar planilha do período (CSV)
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -1855,7 +1883,7 @@ const PERGUNTAS: Array<[string, string]> = [
   ],
 ];
 
-function AbaAjuda({ whatsapp }: { whatsapp: string }) {
+function AbaAjuda({ whatsapp, slug }: { whatsapp: string; slug: string }) {
   const [aberta, setAberta] = useState<number | null>(null);
 
   return (
@@ -1866,7 +1894,11 @@ function AbaAjuda({ whatsapp }: { whatsapp: string }) {
         {PERGUNTAS.map(([pergunta, resposta], i) => (
           <article key={pergunta} className="card-praia p-4">
             <button
-              onClick={() => setAberta(aberta === i ? null : i)}
+              onClick={() => {
+                if (aberta !== i)
+                  registrarUso(slug, "ajuda_painel", { detalhe: pergunta.slice(0, 120) });
+                setAberta(aberta === i ? null : i);
+              }}
               aria-expanded={aberta === i}
               className="flex min-h-11 w-full items-center justify-between gap-3 text-left font-display text-lg font-semibold"
             >
@@ -1885,6 +1917,7 @@ function AbaAjuda({ whatsapp }: { whatsapp: string }) {
           href={`https://wa.me/${whatsapp.replace(/\D/g, "")}`}
           target="_blank"
           rel="noreferrer"
+          onClick={() => registrarUso(slug, "ajuda_painel", { detalhe: "whatsapp" })}
           className="btn-base mt-6 h-[52px] w-full bg-pix-claro text-pix-texto"
         >
           Não resolveu? Fala com a gente

@@ -1,5 +1,14 @@
 /** Botão redondo e discreto de WhatsApp. Sobe quando há uma barra flutuante embaixo. */
-export function SuporteWhatsApp({ numero, alto = false }: { numero: string; alto?: boolean }) {
+export function SuporteWhatsApp({
+  numero,
+  alto = false,
+  aoTocar,
+}: {
+  numero: string;
+  alto?: boolean;
+  /** avisa o indicador de "pedidos de ajuda" */
+  aoTocar?: () => void;
+}) {
   const so = numero.replace(/\D/g, "");
   if (!so) return null;
   return (
@@ -8,6 +17,7 @@ export function SuporteWhatsApp({ numero, alto = false }: { numero: string; alto
       target="_blank"
       rel="noreferrer"
       aria-label="Falar com o suporte no WhatsApp"
+      onClick={aoTocar}
       className={`fixed right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-card text-foreground shadow-[0_4px_16px_rgba(18,59,82,.16)] transition-[bottom] duration-200 ${
         alto ? "bottom-[92px]" : "bottom-4"
       }`}
