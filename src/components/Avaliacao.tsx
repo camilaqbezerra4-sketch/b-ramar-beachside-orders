@@ -1,6 +1,6 @@
 // Avaliação de 1 a 5 com comentário opcional. A nota vai na hora do toque;
 // o comentário, se a pessoa quiser escrever, atualiza a mesma avaliação.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { IconeFechar } from "@/components/Icones";
 
 const ROTULOS = ["Muito difícil", "Difícil", "Mais ou menos", "Fácil", "Muito fácil"];
@@ -19,6 +19,10 @@ export function Avaliacao({
   const [nota, setNota] = useState(0);
   const [comentario, setComentario] = useState("");
   const [fim, setFim] = useState(false);
+  // um envio de cada vez: a nota e o comentário viram a mesma avaliação no servidor
+  const fila = useRef<Promise<unknown>>(Promise.resolve());
+  const enviar = (n: number, c: string) =>
+    (fila.current = fila.current.then(() => aoEnviar(n, c)).catch(() => undefined));
 
   if (fim)
     return (
@@ -49,7 +53,7 @@ export function Avaliacao({
             aria-label={`${n}: ${ROTULOS[n - 1]}`}
             onClick={() => {
               setNota(n);
-              void aoEnviar(n, comentario);
+              void enviar(n, comentario);
             }}
             className={`flex h-12 flex-1 items-center justify-center rounded-full font-display text-lg font-semibold ${
               nota === n
@@ -77,7 +81,7 @@ export function Avaliacao({
           />
           <button
             onClick={async () => {
-              if (comentario.trim()) await aoEnviar(nota, comentario.trim());
+              if (comentario.trim()) await enviar(nota, comentario.trim());
               setFim(true);
             }}
             className="btn-base bg-espuma text-mar-texto"
