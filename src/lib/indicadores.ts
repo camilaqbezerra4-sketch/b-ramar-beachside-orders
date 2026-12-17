@@ -22,6 +22,13 @@ export interface EventoParaIndicador {
   criado_em: string;
 }
 
+export interface AvaliacaoParaIndicador {
+  quem: string;
+  nota: number;
+  comentario: string;
+  criado_em: string;
+}
+
 /** Média e mediana de uma lista de minutos (null quando não há dado). */
 export interface Tempo {
   media: number | null;
@@ -59,6 +66,12 @@ export interface IndicadoresDoDia {
   pedidosDeAjuda: number;
   errosNoEnvio: number;
   vendido: number;
+  /** nota média (1 a 5) que os clientes deram ao pedir pelo celular */
+  notaClientes: number | null;
+  avaliacoesClientes: number;
+  /** nota média (1 a 5) que a equipe deu ao dia com o app */
+  notaEquipe: number | null;
+  avaliacoesEquipe: number;
 }
 
 export interface Indicadores {
@@ -66,6 +79,7 @@ export interface Indicadores {
   periodo: IndicadoresDoDia;
   itens: Array<{ nome: string; quantidade: number; pedidos: number }>;
   erros: Array<{ motivo: string; vezes: number }>;
+  comentarios: Array<{ quando: string; quem: string; nota: number; comentario: string }>;
 }
 
 const FUSO = "America/Recife";
@@ -107,7 +121,17 @@ export const MOTIVOS_ERRO: Record<string, string> = {
   servidor: "Erro no servidor",
 };
 
-function doDia(dia: string, pedidos: PedidoParaIndicador[], eventos: EventoParaIndicador[]) {
+const mediaNotas = (l: AvaliacaoParaIndicador[]) =>
+  l.length ? Math.round((l.reduce((s, a) => s + a.nota, 0) / l.length) * 10) / 10 : null;
+
+function doDia(
+  dia: string,
+  pedidos: PedidoParaIndicador[],
+  eventos: EventoParaIndicador[],
+  avaliacoes: AvaliacaoParaIndicador[],
+) {
+  const deClientes = avaliacoes.filter((a) => a.quem === "cliente");
+  const daEquipe = avaliacoes.filter((a) => a.quem === "equipe");
   const sessoes = (tipo: string) =>
     new Set(eventos.filter((e) => e.tipo === tipo).map((e) => e.sessao));
   const abriram = sessoes("abriu");
@@ -153,6 +177,10 @@ function doDia(dia: string, pedidos: PedidoParaIndicador[], eventos: EventoParaI
         pedidos.filter((p) => p.pago || p.status === "entregue").reduce((s, p) => s + p.total, 0) *
           100,
       ) / 100,
+    notaClientes: mediaNotas(deClientes),
+    avaliacoesClientes: deClientes.length,
+    notaEquipe: mediaNotas(daEquipe),
+    avaliacoesEquipe: daEquipe.length,
   };
   return r;
 }
@@ -161,11 +189,13 @@ function doDia(dia: string, pedidos: PedidoParaIndicador[], eventos: EventoParaI
 export function calcularIndicadores(
   pedidos: PedidoParaIndicador[],
   eventos: EventoParaIndicador[],
+  avaliacoes: AvaliacaoParaIndicador[] = [],
 ): Indicadores {
   const dias = [
     ...new Set([
       ...pedidos.map((p) => diaDe(p.criado_em)),
       ...eventos.map((e) => diaDe(e.criado_em)),
+      ...avaliacoes.map((a) => diaDe(a.criado_em)),
     ]),
   ].sort();
   const porDia = dias.map((d) =>
@@ -173,6 +203,7 @@ export function calcularIndicadores(
       d,
       pedidos.filter((p) => diaDe(p.criado_em) === d),
       eventos.filter((e) => diaDe(e.criado_em) === d),
+      avaliacoes.filter((a) => diaDe(a.criado_em) === d),
     ),
   );
 
@@ -199,10 +230,13 @@ export function calcularIndicadores(
 
   return {
     dias: porDia,
-    periodo: doDia("período", pedidos, eventos),
+    periodo: doDia("período", pedidos, eventos, avaliacoes),
     itens: [...itens.values()].sort((a, b) => b.quantidade - a.quantidade),
     erros: [...erros]
       .map(([motivo, vezes]) => ({ motivo, vezes }))
       .sort((a, b) => b.vezes - a.vezes),
+    comentarios: avaliacoes
+      .map((a) => ({ quando: a.criado_em, quem: a.quem, nota: a.nota, comentario: a.comentario }))
+      .sort((a, b) => b.quando.localeCompare(a.quando)),
   };
 }

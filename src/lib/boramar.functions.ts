@@ -1285,7 +1285,7 @@ export const carregarIndicadores = createServerFn({ method: "GET" })
     const inicio = new Date(`${hojeRecife}T00:00:00-03:00`);
     inicio.setUTCDate(inicio.getUTCDate() - (data.dias - 1));
     const desde = inicio.toISOString();
-    const [pedidos, eventos] = await Promise.all([
+    const [pedidos, eventos, avaliacoes] = await Promise.all([
       sb
         .from("pedidos")
         .select(
@@ -1301,9 +1301,17 @@ export const carregarIndicadores = createServerFn({ method: "GET" })
         .gte("criado_em", desde)
         .order("criado_em")
         .limit(50000),
+      sb
+        .from("avaliacoes")
+        .select("quem, nota, comentario, criado_em")
+        .eq("barraca_id", barraca.id)
+        .gte("criado_em", desde)
+        .limit(5000),
     ]);
     if (pedidos.error) throw pedidos.error;
     if (eventos.error) throw eventos.error;
+    // sem a tabela de avaliações (SQL ainda não rodado), segue sem as notas
+    if (avaliacoes.error) console.error("avaliações não carregadas", avaliacoes.error.message);
     return calcularIndicadores(
       (pedidos.data ?? []).map((p) => ({
         status: p.status,
@@ -1322,5 +1330,72 @@ export const carregarIndicadores = createServerFn({ method: "GET" })
         })),
       })),
       eventos.data ?? [],
+      avaliacoes.error ? [] : (avaliacoes.data ?? []),
     );
+  });
+
+/** Avaliação de 1 a 5: o cliente depois de pedir, a equipe sobre o dia (com o PIN). */
+export const avaliar = createServerFn({ method: "POST" })
+  .inputValidator(
+    (d: {
+      slug: string;
+      quem: "cliente" | "equipe";
+      nota: number;
+      comentario?: string;
+      sessao?: string;
+      mesaId?: string | null;
+    }) => ({
+      slug: texto(d?.slug, 60),
+      quem: d?.quem === "equipe" ? ("equipe" as const) : ("cliente" as const),
+      nota: Math.round(numero(d?.nota)),
+      comentario: texto(d?.comentario ?? "", 300),
+      sessao: texto(d?.sessao ?? "", 40),
+      mesaId: ehUuid(d?.mesaId) ? (d.mesaId as string) : null,
+    }),
+  )
+  .handler(async ({ data }) => {
+    if (!(data.nota >= 1 && data.nota <= 5)) return { ok: false };
+    const barraca = await barracaPorSlug(data.slug);
+    if (!barraca || !barraca.ativa) return { ok: false };
+    if (data.quem === "equipe") await exigirOperacao(barraca.id);
+    const sb = await db();
+    let mesaId = data.mesaId;
+    if (mesaId) {
+      const { data: m } = await sb
+        .from("mesas")
+        .select("id")
+        .eq("id", mesaId)
+        .eq("barraca_id", barraca.id)
+        .maybeSingle();
+      mesaId = m?.id ?? null;
+    }
+    // a mesma visita avalia uma vez: se avaliar de novo, vale a última nota
+    if (data.sessao) {
+      const { data: antes } = await sb
+        .from("avaliacoes")
+        .select("id")
+        .eq("barraca_id", barraca.id)
+        .eq("quem", data.quem)
+        .eq("sessao", data.sessao)
+        .gte("criado_em", new Date(Date.now() - 12 * HORA).toISOString())
+        .limit(1)
+        .maybeSingle();
+      if (antes) {
+        const { error } = await sb
+          .from("avaliacoes")
+          .update({ nota: data.nota, comentario: data.comentario })
+          .eq("id", antes.id);
+        return { ok: !error };
+      }
+    }
+    const { error } = await sb.from("avaliacoes").insert({
+      barraca_id: barraca.id,
+      quem: data.quem,
+      nota: data.nota,
+      comentario: data.comentario,
+      sessao: data.sessao,
+      mesa_id: mesaId,
+    });
+    if (error) console.error("avaliação não registrada", error.message);
+    return { ok: !error };
   });

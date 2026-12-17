@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import QRCode from "qrcode";
 import { AppHeader } from "@/components/AppHeader";
 import { Folha } from "@/components/Folha";
+import { Avaliacao } from "@/components/Avaliacao";
 import { IndicadoresPilotoTela } from "@/components/IndicadoresPiloto";
 import {
   IconeBaixar,
@@ -41,6 +42,10 @@ import {
   recusarConta,
   registrarServico,
   registrarUso,
+  diaLocal,
+  enviarAvaliacao,
+  jaRespondeu,
+  marcarRespondido,
   sairDoPainel,
   useDados,
   useHistorico,
@@ -157,6 +162,12 @@ function PainelPage() {
   const { barraca, mesas, garcons, produtos, pedidos, liberacoes, servicos } = dados;
   const [aba, setAba] = useState<Aba>("caixa");
   const [mais, setMais] = useState<AbaMais>("cardapio");
+  // avaliação do dia pela equipe: uma vez por dia neste aparelho, a partir do meio-dia
+  const chaveDia = `boramar:avaliou-equipe:${slug}:${diaLocal()}`;
+  const [avaliarDia, setAvaliarDia] = useState(false);
+  useEffect(() => {
+    if (new Date().getHours() >= 12 && !jaRespondeu(chaveDia)) setAvaliarDia(true);
+  }, [chaveDia]);
   const [lancando, setLancando] = useState(false);
   const [fechando, setFechando] = useState<string | null>(null);
   const [somAtivo, setSomAtivo] = useState(false);
@@ -361,6 +372,18 @@ function PainelPage() {
                 Lançar pedido
               </button>
             </div>
+
+            {avaliarDia && (
+              <Avaliacao
+                pergunta="Como está sendo usar o BóraMar hoje?"
+                dicaComentario="O que travou ou o que ajudou? (opcional)"
+                aoEnviar={(nota, comentario) => enviarAvaliacao(slug, "equipe", nota, comentario)}
+                aoDispensar={() => {
+                  marcarRespondido(chaveDia);
+                  setAvaliarDia(false);
+                }}
+              />
+            )}
 
             <section className="grid gap-2.5">
               <div>

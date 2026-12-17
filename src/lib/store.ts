@@ -13,6 +13,7 @@ import {
   enviarPedido,
   pixDoServico,
   registrarEvento,
+  avaliar,
   sairPainel,
   situacaoMesa,
   situacaoPedido,
@@ -765,4 +766,40 @@ export function useIndicadores(dias: number) {
     };
   }, [slug, dias]);
   return { dados, carregando: !dados && !erro, erro };
+}
+
+/** Avaliação de 1 a 5 (cliente depois de pedir; equipe sobre o dia, com o PIN). */
+export function enviarAvaliacao(
+  slug: string,
+  quem: "cliente" | "equipe",
+  nota: number,
+  comentario: string,
+  mesaId?: string | null,
+) {
+  const sessao = sessaoDaVisita();
+  return avaliar({ data: { slug, quem, nota, comentario, sessao, mesaId: mesaId ?? null } }).catch(
+    () => ({ ok: false }),
+  );
+}
+
+/** "2026-12-21" no horário do aparelho (para lembrar a avaliação do dia). */
+export function diaLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Lembra no aparelho que esta pergunta já foi respondida ou dispensada. */
+export function jaRespondeu(chave: string) {
+  try {
+    return localStorage.getItem(chave) === "1";
+  } catch {
+    return false;
+  }
+}
+export function marcarRespondido(chave: string) {
+  try {
+    localStorage.setItem(chave, "1");
+  } catch {
+    /* sem armazenamento: pode aparecer de novo */
+  }
 }

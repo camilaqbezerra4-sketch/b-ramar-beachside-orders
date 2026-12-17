@@ -14,6 +14,39 @@ export type Database = {
   }
   public: {
     Tables: {
+      avaliacoes: {
+        Row: {
+          id: string
+          barraca_id: string
+          quem: string
+          nota: number
+          comentario: string
+          sessao: string
+          mesa_id: string | null
+          criado_em: string
+        }
+        Insert: {
+          id?: string
+          barraca_id: string
+          quem: string
+          nota: number
+          comentario?: string
+          sessao?: string
+          mesa_id?: string | null
+          criado_em?: string
+        }
+        Update: {
+          id?: string
+          barraca_id?: string
+          quem?: string
+          nota?: number
+          comentario?: string
+          sessao?: string
+          mesa_id?: string | null
+          criado_em?: string
+        }
+        Relationships: []
+      }
       barracas: {
         Row: {
           ativa: boolean

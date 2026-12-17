@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import { AppHeader } from "@/components/AppHeader";
 import { SuporteWhatsApp } from "@/components/SuporteWhatsApp";
 import { Folha } from "@/components/Folha";
+import { Avaliacao } from "@/components/Avaliacao";
 import {
   IconeCartao,
   IconeCopiar,
@@ -23,6 +24,10 @@ import {
   criarPedido,
   formatarReal,
   motivoDoErro,
+  diaLocal,
+  enviarAvaliacao,
+  jaRespondeu,
+  marcarRespondido,
   novoPedidoNaVisita,
   pedidosPendentes,
   pixServicoDoGarcom,
@@ -116,6 +121,9 @@ function ClientePage() {
   } | null>(null);
   const [acompanhado, setAcompanhado] = useState<Acompanhado | null>(null);
   const [recado, setRecado] = useState<Recado | null>(null);
+  // avaliação: aparece depois do primeiro pedido enviado, uma vez por dia neste aparelho
+  const chaveAvaliacao = `boramar:avaliou:${slug}:${diaLocal()}`;
+  const [pediuAvaliacao, setPediuAvaliacao] = useState(false);
   const [versaoMesa, setVersaoMesa] = useState(0);
 
   const idSeguido = pixAberto?.id ?? acompanhado?.id ?? "";
@@ -207,6 +215,10 @@ function ClientePage() {
       return;
     }
     registrarUso(slug, "enviou", { mesaId: mesa.id, detalhe: forma });
+    if (!jaRespondeu(chaveAvaliacao)) {
+      marcarRespondido(chaveAvaliacao);
+      setPediuAvaliacao(true);
+    }
     novoPedidoNaVisita();
     const total =
       !r.pendente && "resultado" in r && r.resultado.ok ? r.resultado.total : totalPedido;
@@ -325,6 +337,21 @@ function ClientePage() {
             naFila={naFila && acompanhado.pendente}
             aoFechar={() => setAcompanhado(null)}
           />
+        )}
+        {acompanhado && pediuAvaliacao && (
+          <div className="mx-4 mt-3">
+            <Avaliacao
+              pergunta="Como foi pedir pelo celular?"
+              dicaComentario="Quer contar algo? O que achou fácil ou difícil (opcional)"
+              aoEnviar={(nota, comentario) =>
+                enviarAvaliacao(slug, "cliente", nota, comentario, mesa.id)
+              }
+              aoDispensar={() => {
+                marcarRespondido(chaveAvaliacao);
+                setPediuAvaliacao(false);
+              }}
+            />
+          </div>
         )}
         {recado && (
           <div className="card-praia surge mx-4 mt-4 flex items-start gap-3 p-4">

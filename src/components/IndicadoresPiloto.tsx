@@ -15,6 +15,7 @@ const PERIODOS: Array<[number, string]> = [
 const min = (t: Tempo) => (t.mediana == null ? "—" : `${String(t.mediana).replace(".", ",")} min`);
 const pct = (v: number | null) => (v == null ? "—" : `${String(v).replace(".", ",")}%`);
 const dataBr = (dia: string) => dia.split("-").reverse().join("/");
+const nota = (v: number | null) => (v == null ? "—" : String(v).replace(".", ","));
 
 export function IndicadoresPilotoTela() {
   const { barraca } = useDados();
@@ -77,6 +78,43 @@ export function IndicadoresPilotoTela() {
             <Numero rotulo="Pedidos de ajuda no app" valor={String(p.pedidosDeAjuda)} />
             <Numero rotulo="Erros ao enviar" valor={String(p.errosNoEnvio)} />
           </Bloco>
+
+          <Bloco titulo="Avaliações no app (1 a 5)">
+            <Numero
+              rotulo={`Clientes (${p.avaliacoesClientes} ${p.avaliacoesClientes === 1 ? "resposta" : "respostas"})`}
+              valor={nota(p.notaClientes)}
+              destaque
+            />
+            <Numero
+              rotulo={`Equipe (${p.avaliacoesEquipe} ${p.avaliacoesEquipe === 1 ? "resposta" : "respostas"})`}
+              valor={nota(p.notaEquipe)}
+            />
+          </Bloco>
+
+          {dados.comentarios.some((c) => c.comentario) && (
+            <section className="grid gap-2">
+              <h2 className="text-lg">O que disseram</h2>
+              <ul className="card-praia px-4 py-1">
+                {dados.comentarios
+                  .filter((c) => c.comentario)
+                  .slice(0, 8)
+                  .map((c) => (
+                    <li key={c.quando} className="border-b border-border py-2.5 last:border-0">
+                      <p>“{c.comentario}”</p>
+                      <p className="text-[13px] text-muted-foreground">
+                        {c.quem === "equipe" ? "Equipe" : "Cliente"} · nota {c.nota} ·{" "}
+                        {new Date(c.quando).toLocaleString("pt-BR", {
+                          day: "2-digit",
+                          month: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </p>
+                    </li>
+                  ))}
+              </ul>
+            </section>
+          )}
 
           {dados.itens.length > 0 && (
             <section className="grid gap-2">
@@ -184,14 +222,16 @@ const COLUNAS_APP: Array<[string, (d: IndicadoresDoDia) => Celula]> = [
   ["Pedidos de ajuda no app", (d) => d.pedidosDeAjuda],
   ["Erros ao enviar", (d) => d.errosNoEnvio],
   ["Vendido (R$)", (d) => d.vendido],
+  ["Nota dos clientes no app (1 a 5)", (d) => d.notaClientes],
+  ["Avaliações de clientes", (d) => d.avaliacoesClientes],
+  ["Nota da equipe no app (1 a 5)", (d) => d.notaEquipe],
 ];
 
 const COLUNAS_ANOTAR = [
   "Erros de pedido (anotados no local)",
   "Dúvidas no local (quantas vezes pediram ajuda)",
   "Resistência / objeções do cliente",
-  "Facilidade de uso, dono (1 a 5)",
-  "Facilidade de uso, clientes (1 a 5)",
+  "Facilidade de uso, dono (conversa no fim do dia)",
   "Ganho percebido (agilidade, controle)",
   "Principais travas",
   "Observações",
@@ -285,8 +325,8 @@ const COMO_LER: Array<[string, string, string, string]> = [
   [
     "Feedback",
     "Facilidade de uso",
-    "Facilidade de uso (1 a 5)",
-    "Anotar: nota do dono e média de alguns clientes.",
+    "Nota dos clientes / da equipe no app",
+    "App: depois de enviar o pedido, o cliente dá uma nota de 1 a 5 (uma vez por dia por celular). A equipe dá a nota do dia no Caixa, a partir do meio-dia. Os comentários ficam na aba “Comentários”.",
   ],
   [
     "Feedback",
@@ -294,7 +334,12 @@ const COMO_LER: Array<[string, string, string, string]> = [
     "Ganho percebido",
     "Anotar: o dono sentiu mais agilidade ou controle?",
   ],
-  ["Feedback", "Principais travas", "Principais travas", "Anotar: os problemas relatados no dia."],
+  [
+    "Feedback",
+    "Principais travas",
+    "Principais travas + aba “Comentários”",
+    "Anotar os problemas relatados no dia. Os comentários escritos no app já vêm na aba “Comentários”.",
+  ],
 ];
 
 function baixarPlanilha(dados: IndicadoresPiloto, dias: number, nome: string, slug: string) {
@@ -314,6 +359,19 @@ function baixarPlanilha(dados: IndicadoresPiloto, dias: number, nome: string, sl
     ...dados.itens.map((i, n) => [n + 1, i.nome, i.quantidade, i.pedidos, ""]),
   ];
   const erros: Celula[][] = [["Motivo", "Vezes"], ...dados.erros.map((e) => [e.motivo, e.vezes])];
+  const comentarios: Celula[][] = [
+    ["Data", "Hora", "Quem", "Nota (1 a 5)", "Comentário"],
+    ...dados.comentarios.map((c) => {
+      const d = new Date(c.quando);
+      return [
+        d.toLocaleDateString("pt-BR"),
+        d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
+        c.quem === "equipe" ? "Equipe" : "Cliente",
+        c.nota,
+        c.comentario,
+      ];
+    }),
+  ];
   const comoLer: Celula[][] = [
     ["Categoria", "Indicador sugerido", "Coluna na aba Diário", "Como é medido"],
     ...COMO_LER,
@@ -328,6 +386,7 @@ function baixarPlanilha(dados: IndicadoresPiloto, dias: number, nome: string, sl
       larguras: [14, ...COLUNAS_APP.map(() => 16), ...COLUNAS_ANOTAR.map(() => 26)],
     },
     { nome: "Itens mais pedidos", linhas: itens, larguras: [9, 32, 12, 18, 28] },
+    { nome: "Comentários", linhas: comentarios, larguras: [12, 8, 10, 12, 80] },
     { nome: "Erros ao enviar", linhas: erros, larguras: [52, 8] },
     { nome: "Como ler", linhas: comoLer, larguras: [12, 38, 36, 80] },
   ]);
