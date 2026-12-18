@@ -12,6 +12,7 @@ import {
 } from "@/lib/opcoes";
 import type { Produto } from "@/lib/types";
 import { Folha } from "@/components/Folha";
+import { useT } from "@/lib/idioma";
 import {
   IconeBusca,
   IconeFechar,
@@ -136,6 +137,7 @@ export function JanelaEscolhas({
   aoConfirmar: (escolhas: Escolhas, obs: string) => void;
   aoFechar: () => void;
 }) {
+  const t = useT();
   const [escolhas, setEscolhas] = useState<Escolhas>(() => escolhasIniciais(produto.opcoes));
   const [obs, setObs] = useState("");
   const resultado = aplicarEscolhas(produto, escolhas);
@@ -171,11 +173,11 @@ export function JanelaEscolhas({
               onClick={() => aoConfirmar(escolhas, obs)}
               className="btn-base sombra-sol h-14 bg-accent px-6 text-accent-foreground"
             >
-              Pôr no pedido
+              {t("Pôr no pedido")}
             </button>
           ) : (
             <span className="flex h-14 items-center rounded-full border border-dashed border-tracejado px-5 text-muted-foreground">
-              Pôr no pedido
+              {t("Pôr no pedido")}
             </span>
           )}
         </div>
@@ -195,9 +197,12 @@ export function JanelaEscolhas({
                 <span className="text-sm text-muted-foreground">
                   {g.max === 1
                     ? g.min
-                      ? "escolha uma"
-                      : "opcional"
-                    : `até ${g.max}${g.precoMistura > 0 ? ` · misturar + ${formatarReal(g.precoMistura)}` : " · misturar sai pelo mesmo preço"}`}
+                      ? t("escolha uma")
+                      : t("opcional")
+                    : t("até {n}", { n: g.max }) +
+                      (g.precoMistura > 0
+                        ? t(" · misturar + {valor}", { valor: formatarReal(g.precoMistura) })
+                        : t(" · misturar sai pelo mesmo preço"))}
                 </span>
               </div>
               <div className="mt-2.5 flex flex-wrap gap-2">
@@ -210,7 +215,9 @@ export function JanelaEscolhas({
                         className="flex h-12 items-center gap-1.5 rounded-full border border-dashed border-tracejado px-4 text-muted-foreground"
                       >
                         {i.nome}
-                        <span className="text-sm font-semibold text-destructive">acabou</span>
+                        <span className="text-sm font-semibold text-destructive">
+                          {t("acabou")}
+                        </span>
                       </span>
                     );
                   }
@@ -236,7 +243,7 @@ export function JanelaEscolhas({
               </div>
               {acabouEmLinha && acabaram.length > 0 && (
                 <p className="mt-3 text-sm text-muted-foreground">
-                  <span className="font-semibold text-destructive">Acabou hoje:</span>{" "}
+                  <span className="font-semibold text-destructive">{t("Acabou hoje:")}</span>{" "}
                   {acabaram.map((i) => i.nome.toLowerCase()).join(", ")}.
                 </p>
               )}
@@ -245,13 +252,13 @@ export function JanelaEscolhas({
         })}
         <label className="block">
           <span className="flex items-baseline gap-2">
-            <span className="font-display text-lg font-semibold">Observação</span>
-            <span className="text-sm text-muted-foreground">opcional</span>
+            <span className="font-display text-lg font-semibold">{t("Observação")}</span>
+            <span className="text-sm text-muted-foreground">{t("opcional")}</span>
           </span>
           <input
             value={obs}
             onChange={(e) => setObs(e.target.value.slice(0, MAX_OBS))}
-            placeholder="Ex.: pouco açúcar"
+            placeholder={t("Ex.: pouco açúcar")}
             className="mt-2.5 h-[52px] w-full rounded-[18px] bg-card px-4 text-base shadow-[0_1px_2px_rgba(18,59,82,.08)] outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
           />
         </label>
@@ -262,11 +269,12 @@ export function JanelaEscolhas({
 
 /** Etiquetas de vegetariano / vegano. */
 export function SelosVeg({ produto }: { produto: Produto }) {
+  const t = useT();
   if (!produto.vegano && !produto.vegetariano) return null;
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-pix-claro px-2.5 py-0.5 align-middle text-[13px] font-semibold text-pix-texto">
       <IconeFolha width={13} height={13} />
-      {produto.vegano ? "vegano" : "vegetariano"}
+      {produto.vegano ? t("vegano") : t("vegetariano")}
     </span>
   );
 }
@@ -382,6 +390,7 @@ export function combinaBusca(p: Produto, termo: string) {
 
 /** Campo de busca do cardápio (pílula branca com lupa). */
 export function BuscaCardapio({ valor, aoMudar }: { valor: string; aoMudar: (v: string) => void }) {
+  const t = useT();
   return (
     <label className="mt-3.5 flex h-[52px] items-center gap-2.5 rounded-full bg-card pl-[18px] pr-1.5 text-muted-foreground shadow-[0_1px_2px_rgba(18,59,82,.06)] focus-within:ring-2 focus-within:ring-inset focus-within:ring-primary">
       <IconeBusca className="shrink-0" />
@@ -391,14 +400,14 @@ export function BuscaCardapio({ valor, aoMudar }: { valor: string; aoMudar: (v: 
         enterKeyHint="search"
         value={valor}
         onChange={(e) => aoMudar(e.target.value)}
-        placeholder="Buscar no cardápio"
-        aria-label="Buscar no cardápio"
+        placeholder={t("Buscar no cardápio")}
+        aria-label={t("Buscar no cardápio")}
         className="h-12 min-w-0 flex-1 bg-transparent text-base text-foreground outline-none"
       />
       {valor && (
         <button
           onClick={() => aoMudar("")}
-          aria-label="Limpar busca"
+          aria-label={t("Limpar busca")}
           className="flex h-11 w-11 items-center justify-center rounded-full text-foreground"
         >
           <IconeFechar width={18} height={18} />
@@ -410,6 +419,7 @@ export function BuscaCardapio({ valor, aoMudar }: { valor: string; aoMudar: (v: 
 
 /** Observação de uma linha do pedido: mostra, ou abre um campo para escrever. */
 export function CampoObs({ obs, aoMudar }: { obs: string; aoMudar: (obs: string) => void }) {
+  const t = useT();
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState(obs);
   if (editando)
@@ -425,8 +435,8 @@ export function CampoObs({ obs, aoMudar }: { obs: string; aoMudar: (obs: string)
         onKeyDown={(e) => {
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
         }}
-        placeholder="Ex.: pouco açúcar, sem gelo"
-        aria-label="Observação"
+        placeholder={t("Ex.: pouco açúcar, sem gelo")}
+        aria-label={t("Observação")}
         className="mt-1 block w-full rounded-xl bg-card px-3 py-2 text-base ring-2 ring-inset ring-primary outline-none"
       />
     );
@@ -438,7 +448,7 @@ export function CampoObs({ obs, aoMudar }: { obs: string; aoMudar: (obs: string)
       }}
       className="mt-0.5 block text-left text-sm font-semibold text-mar-texto underline-offset-2 hover:underline"
     >
-      {obs ? `Obs: ${obs} · mudar` : "+ observação"}
+      {obs ? t("Obs: {obs} · mudar", { obs }) : t("+ observação")}
     </button>
   );
 }

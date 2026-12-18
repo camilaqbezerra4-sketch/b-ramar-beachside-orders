@@ -49,6 +49,7 @@ export type Database = {
       }
       barracas: {
         Row: {
+          regras: Json
           ativa: boolean
           limite_conta: number | null
           permite_pagar_final: boolean
@@ -64,6 +65,7 @@ export type Database = {
           whatsapp_suporte: string
         }
         Insert: {
+          regras?: Json
           ativa?: boolean
           limite_conta?: number | null
           permite_pagar_final?: boolean
@@ -79,6 +81,7 @@ export type Database = {
           whatsapp_suporte?: string
         }
         Update: {
+          regras?: Json
           ativa?: boolean
           limite_conta?: number | null
           permite_pagar_final?: boolean

@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { REGRAS_VAZIAS, sanitizarRegras, type Regras } from "./regras";
 import { supabase } from "@/integrations/supabase/client";
 import {
   acaoPainel,
@@ -73,6 +74,7 @@ const barracaVazia: Barraca = {
   criado_em: new Date().toISOString(),
   servico_percentual: 0,
   permite_pagar_final: true,
+  regras: REGRAS_VAZIAS,
 };
 
 const estadoInicial: DadosBarraca = {
@@ -109,14 +111,19 @@ async function carregar() {
     return;
   }
   if (!r.liberado) {
-    definir({ ...estadoInicial, pronto: true, existe: true, barraca: r.barraca });
+    definir({
+      ...estadoInicial,
+      pronto: true,
+      existe: true,
+      barraca: { ...r.barraca, regras: sanitizarRegras(r.barraca.regras) },
+    });
     return;
   }
   definir({
     pronto: true,
     existe: true,
     liberado: true,
-    barraca: r.barraca,
+    barraca: { ...r.barraca, regras: sanitizarRegras(r.barraca.regras) },
     mesas: r.mesas,
     garcons: r.garcons,
     produtos: r.produtos,
@@ -396,7 +403,7 @@ export function useCardapio(slug: string) {
             pronto: true,
             existe: true,
             erro: false,
-            barraca: { ...r.barraca, criado_em: "" },
+            barraca: { ...r.barraca, criado_em: "", regras: sanitizarRegras(r.barraca.regras) },
             mesas: r.mesas,
             garcons: r.garcons,
             produtos: r.produtos,
@@ -803,3 +810,6 @@ export function marcarRespondido(chave: string) {
     /* sem armazenamento: pode aparecer de novo */
   }
 }
+
+/** Preço Claro: salva as regras da casa (consumo mínimo, aviso, contato do Procon). */
+export const salvarRegras = (regras: Regras) => agir({ tipo: "salvarRegras", regras });

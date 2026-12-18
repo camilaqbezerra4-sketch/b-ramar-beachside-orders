@@ -23,6 +23,7 @@ import {
   IconeTrocar,
 } from "@/components/Icones";
 import { AbaCardapio, AbaEquipe } from "@/components/GestaoBarraca";
+import { RegrasDaCasa } from "@/components/RegrasDaCasa";
 import { TelaPin } from "@/components/PortaoPin";
 import { ItensParaLancar, NomeComObs, useCarrinho } from "@/components/Escolhas";
 import { gruposDaMesa, anterioresDeHoje, abreGrupo, resumoDaMesa } from "@/lib/mesas";
@@ -72,7 +73,7 @@ export const Route = createFileRoute("/$slug/painel")({
 
 /** Áreas da barra de baixo; Cardápio, Equipe, Histórico e Ajuda ficam em "Mais". */
 type Aba = "caixa" | "cozinha" | "mesas" | "resultados" | "mais";
-type AbaMais = "cardapio" | "equipe" | "historico" | "ajuda";
+type AbaMais = "cardapio" | "regras" | "equipe" | "historico" | "ajuda";
 
 const MINUTO = 60000;
 const JANELA_RODADA = 5 * MINUTO;
@@ -589,6 +590,7 @@ function PainelPage() {
               aoMudar={setMais}
               opcoes={[
                 ["cardapio", "Cardápio"],
+                ["regras", "Preço Claro"],
                 ["equipe", "Equipe"],
                 ["historico", "Histórico"],
                 ["ajuda", "Ajuda"],
@@ -596,6 +598,14 @@ function PainelPage() {
             />
             <div>
               {mais === "cardapio" && <AbaCardapio produtos={produtos} />}
+              {mais === "regras" && (
+                <RegrasDaCasa
+                  slug={slug}
+                  regras={barraca.regras}
+                  servicoPercentual={barraca.servico_percentual}
+                  produtos={produtos}
+                />
+              )}
               {mais === "equipe" && <AbaEquipe />}
               {mais === "historico" && <AbaHistorico />}
               {mais === "ajuda" && <AbaAjuda whatsapp={barraca.whatsapp_suporte} slug={slug} />}
@@ -653,14 +663,14 @@ function Segmentos<T extends string>({
   opcoes: Array<[T, string]>;
 }) {
   return (
-    <div className="flex rounded-full bg-card p-1" role="tablist">
+    <div className="flex overflow-x-auto rounded-full bg-card p-1" role="tablist">
       {opcoes.map(([id, rotulo]) => (
         <button
           key={id}
           role="tab"
           aria-selected={valor === id}
           onClick={() => aoMudar(id)}
-          className={`flex h-11 flex-1 items-center justify-center rounded-full px-1 text-[15px] ${
+          className={`flex h-11 flex-1 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 text-[15px] ${
             valor === id ? "bg-espuma font-semibold text-mar-texto" : "text-muted-foreground"
           }`}
         >

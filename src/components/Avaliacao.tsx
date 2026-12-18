@@ -2,6 +2,7 @@
 // o comentário, se a pessoa quiser escrever, atualiza a mesma avaliação.
 import { useRef, useState } from "react";
 import { IconeFechar } from "@/components/Icones";
+import { useT } from "@/lib/idioma";
 
 const ROTULOS = ["Muito difícil", "Difícil", "Mais ou menos", "Fácil", "Muito fácil"];
 
@@ -16,6 +17,7 @@ export function Avaliacao({
   aoEnviar: (nota: number, comentario: string) => Promise<unknown> | void;
   aoDispensar: () => void;
 }) {
+  const t = useT();
   const [nota, setNota] = useState(0);
   const [comentario, setComentario] = useState("");
   const [fim, setFim] = useState(false);
@@ -27,8 +29,8 @@ export function Avaliacao({
   if (fim)
     return (
       <section className="card-praia surge p-4" aria-live="polite">
-        <p className="font-display text-lg font-semibold">Valeu pela resposta!</p>
-        <p className="text-sm text-muted-foreground">Isso ajuda a deixar tudo mais fácil.</p>
+        <p className="font-display text-lg font-semibold">{t("Valeu pela resposta!")}</p>
+        <p className="text-sm text-muted-foreground">{t("Isso ajuda a deixar tudo mais fácil.")}</p>
       </section>
     );
 
@@ -38,19 +40,19 @@ export function Avaliacao({
         <p className="flex-1 font-display text-lg font-semibold leading-snug">{pergunta}</p>
         <button
           onClick={aoDispensar}
-          aria-label="Agora não"
+          aria-label={t("Agora não")}
           className="-mr-2 -mt-2 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground"
         >
           <IconeFechar width={18} height={18} />
         </button>
       </div>
-      <div className="mt-3 flex gap-1.5" role="radiogroup" aria-label="Nota de 1 a 5">
+      <div className="mt-3 flex gap-1.5" role="radiogroup" aria-label={t("Nota de 1 a 5")}>
         {[1, 2, 3, 4, 5].map((n) => (
           <button
             key={n}
             role="radio"
             aria-checked={nota === n}
-            aria-label={`${n}: ${ROTULOS[n - 1]}`}
+            aria-label={`${n}: ${t(ROTULOS[n - 1] ?? "")}`}
             onClick={() => {
               setNota(n);
               void enviar(n, comentario);
@@ -66,8 +68,8 @@ export function Avaliacao({
         ))}
       </div>
       <div className="mt-1.5 flex justify-between text-[13px] text-muted-foreground">
-        <span>Muito difícil</span>
-        <span>Muito fácil</span>
+        <span>{t("Muito difícil")}</span>
+        <span>{t("Muito fácil")}</span>
       </div>
       {nota > 0 && (
         <div className="surge mt-3 grid gap-2">
@@ -75,7 +77,7 @@ export function Avaliacao({
             value={comentario}
             onChange={(e) => setComentario(e.target.value.slice(0, 300))}
             placeholder={dicaComentario}
-            aria-label="Comentário (opcional)"
+            aria-label={t("Comentário (opcional)")}
             rows={2}
             className="w-full rounded-2xl bg-background px-4 py-3 text-base outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
           />
@@ -86,7 +88,7 @@ export function Avaliacao({
             }}
             className="btn-base bg-espuma text-mar-texto"
           >
-            {comentario.trim() ? "Enviar comentário" : "Pronto"}
+            {comentario.trim() ? t("Enviar comentário") : t("Pronto")}
           </button>
         </div>
       )}

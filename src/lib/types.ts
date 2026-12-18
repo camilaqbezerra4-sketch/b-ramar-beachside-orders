@@ -1,5 +1,6 @@
 import { CATEGORIAS_BASE } from "./modelo-cardapio";
 import type { GrupoOpcao } from "./opcoes";
+import type { Regras } from "./regras";
 // Tipos espelhando o schema previsto no Supabase.
 export type Categoria = string;
 export type StatusPedido =
@@ -20,6 +21,8 @@ export interface Barraca {
   servico_percentual: number;
   permite_pagar_final: boolean;
   limite_conta?: number | null;
+  /** Preço Claro: regras combinadas antes do pedido */
+  regras: Regras;
 }
 
 export interface Mesa {

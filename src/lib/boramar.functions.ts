@@ -17,6 +17,7 @@ import {
 } from "./opcoes";
 import type { Json } from "@/integrations/supabase/types";
 import { calcularIndicadores, diaDe } from "./indicadores";
+import { sanitizarRegras } from "./regras";
 
 const HORA = 60 * 60 * 1000;
 /** Pedidos carregados para a operação do dia (Caixa, Cozinha, Mesas, Garçom). */
@@ -383,6 +384,7 @@ export const carregarCardapio = createServerFn({ method: "GET" })
         ativa: barraca.ativa,
         servico_percentual: Number(barraca.servico_percentual ?? 0),
         permite_pagar_final: barraca.permite_pagar_final !== false,
+        regras: sanitizarRegras(barraca.regras),
       },
       mesas,
       produtos,
@@ -764,6 +766,7 @@ export const carregarPainel = createServerFn({ method: "GET" })
       servico_percentual: Number(barraca.servico_percentual ?? 0),
       permite_pagar_final: barraca.permite_pagar_final !== false,
       limite_conta: barraca.limite_conta == null ? null : Number(barraca.limite_conta),
+      regras: sanitizarRegras(barraca.regras),
     };
     if (!(await podeOperar(barraca.id))) {
       return { existe: true as const, liberado: false as const, barraca: publica };
@@ -855,6 +858,7 @@ export type AcaoPainel =
   | { tipo: "editarGarcom"; garcomId: string; nome: string; chavePix: string }
   | { tipo: "alternarQrCode"; mesaId: string }
   | { tipo: "liberarMesa"; mesaId: string }
+  | { tipo: "salvarRegras"; regras: unknown }
   | { tipo: "trocarMesa"; de: string; para: string; juntar: boolean }
   | { tipo: "abrirConta"; pedidoId: string }
   | { tipo: "recusarConta"; pedidoId: string }
@@ -1175,6 +1179,15 @@ export const acaoPainel = createServerFn({ method: "POST" })
           await sb
             .from("liberacoes_mesa")
             .insert({ barraca_id: bid, mesa_id: a.de, liberada_em: agora }),
+        );
+        break;
+      }
+      case "salvarRegras": {
+        conferir(
+          await sb
+            .from("barracas")
+            .update({ regras: sanitizarRegras(a.regras) as unknown as Json })
+            .eq("id", bid),
         );
         break;
       }

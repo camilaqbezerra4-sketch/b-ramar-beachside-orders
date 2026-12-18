@@ -9,6 +9,7 @@ export const CATEGORIAS_BASE = [
   "Cervejas",
   "Drinks e bebidas",
   "Sobremesas",
+  "Cadeira e guarda-sol",
 ];
 
 const ITENS: Array<[string, string, string]> = [

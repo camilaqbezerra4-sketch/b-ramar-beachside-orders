@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as SlugCardapioRouteImport } from './routes/$slug/cardapio'
 import { Route as SlugGarcomRouteImport } from './routes/$slug/garcom'
 import { Route as SlugPainelRouteImport } from './routes/$slug/painel'
 import { Route as SlugQrcodesRouteImport } from './routes/$slug/qrcodes'
@@ -24,6 +25,11 @@ const IndexRoute = IndexRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SlugCardapioRoute = SlugCardapioRouteImport.update({
+  id: '/$slug/cardapio',
+  path: '/$slug/cardapio',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SlugGarcomRoute = SlugGarcomRouteImport.update({
@@ -50,6 +56,7 @@ const SlugMesaNumeroRoute = SlugMesaNumeroRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/$slug/cardapio': typeof SlugCardapioRoute
   '/$slug/garcom': typeof SlugGarcomRoute
   '/$slug/painel': typeof SlugPainelRoute
   '/$slug/qrcodes': typeof SlugQrcodesRoute
@@ -58,6 +65,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/$slug/cardapio': typeof SlugCardapioRoute
   '/$slug/garcom': typeof SlugGarcomRoute
   '/$slug/painel': typeof SlugPainelRoute
   '/$slug/qrcodes': typeof SlugQrcodesRoute
@@ -67,6 +75,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/$slug/cardapio': typeof SlugCardapioRoute
   '/$slug/garcom': typeof SlugGarcomRoute
   '/$slug/painel': typeof SlugPainelRoute
   '/$slug/qrcodes': typeof SlugQrcodesRoute
@@ -77,6 +86,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/$slug/cardapio'
     | '/$slug/garcom'
     | '/$slug/painel'
     | '/$slug/qrcodes'
@@ -85,6 +95,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin'
+    | '/$slug/cardapio'
     | '/$slug/garcom'
     | '/$slug/painel'
     | '/$slug/qrcodes'
@@ -93,6 +104,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
+    | '/$slug/cardapio'
     | '/$slug/garcom'
     | '/$slug/painel'
     | '/$slug/qrcodes'
@@ -102,6 +114,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
+  SlugCardapioRoute: typeof SlugCardapioRoute
   SlugGarcomRoute: typeof SlugGarcomRoute
   SlugPainelRoute: typeof SlugPainelRoute
   SlugQrcodesRoute: typeof SlugQrcodesRoute
@@ -122,6 +135,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$slug/cardapio': {
+      id: '/$slug/cardapio'
+      path: '/$slug/cardapio'
+      fullPath: '/$slug/cardapio'
+      preLoaderRoute: typeof SlugCardapioRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/$slug/garcom': {
@@ -158,6 +178,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
+  SlugCardapioRoute: SlugCardapioRoute,
   SlugGarcomRoute: SlugGarcomRoute,
   SlugPainelRoute: SlugPainelRoute,
   SlugQrcodesRoute: SlugQrcodesRoute,

@@ -48,6 +48,15 @@ import {
   useCarrinho,
 } from "@/components/Escolhas";
 import { normalizarBusca, temEscolhaPossivel } from "@/lib/opcoes";
+import {
+  IdiomaDaTela,
+  nomeCategoria,
+  useIdioma,
+  useIdiomaDaTela,
+  useT,
+  type Tradutor,
+} from "@/lib/idioma";
+import { DicaItem, PixDeFora, PrecoCombinado, SeletorIdioma } from "@/components/PrecoClaro";
 
 const ABA_VEG = "Vegetariano / Vegano";
 
@@ -87,6 +96,19 @@ interface Recado {
 }
 
 function ClientePage() {
+  const idioma = useIdioma();
+  return (
+    <IdiomaDaTela.Provider value={idioma}>
+      <div lang={idioma}>
+        <ClienteConteudo />
+      </div>
+    </IdiomaDaTela.Provider>
+  );
+}
+
+function ClienteConteudo() {
+  const t = useT();
+  const idioma = useIdiomaDaTela();
   const { slug, numero } = Route.useParams();
   const dados = useCardapio(slug);
   const { barraca, produtos, garcons } = dados;
@@ -203,7 +225,7 @@ function ClientePage() {
     setEnviando(false);
     const motivo = motivoDoErro(r);
     if (motivo) registrarUso(slug, "erro", { mesaId: mesa.id, detalhe: motivo });
-    const problema = avisoDoPedido(r);
+    const problema = idioma === "pt" ? avisoDoPedido(r) : avisoTraduzido(r, t);
     if (problema) {
       setAviso(problema);
       if (!r.pendente && "resultado" in r && !r.resultado.ok) {
@@ -248,8 +270,10 @@ function ClientePage() {
   if (!dados.pronto) {
     return (
       <div className="min-h-screen">
-        <AppHeader subtitulo="Carregando" />
-        <p className="mx-auto max-w-3xl px-4 pt-8 text-xl font-semibold">Carregando o cardápio…</p>
+        <AppHeader subtitulo={t("Carregando")} />
+        <p className="mx-auto max-w-3xl px-4 pt-8 text-xl font-semibold">
+          {t("Carregando o cardápio…")}
+        </p>
       </div>
     );
   }
@@ -259,12 +283,12 @@ function ClientePage() {
       <div className="min-h-screen">
         <AppHeader />
         <main className="mx-auto max-w-3xl px-4 pt-8">
-          <p className="text-xl font-semibold">O cardápio não abriu. Confere a internet?</p>
+          <p className="text-xl font-semibold">{t("O cardápio não abriu. Confere a internet?")}</p>
           <button
             onClick={() => dados.recarregar()}
             className="btn-base mt-4 bg-espuma text-mar-texto"
           >
-            Tentar de novo
+            {t("Tentar de novo")}
           </button>
         </main>
       </div>
@@ -276,7 +300,7 @@ function ClientePage() {
       <div className="min-h-screen">
         <AppHeader />
         <p className="mx-auto max-w-3xl px-4 pt-8 text-xl font-semibold">
-          Esta barraca não está recebendo pedidos agora.
+          {t("Esta barraca não está recebendo pedidos agora.")}
         </p>
       </div>
     );
@@ -287,9 +311,9 @@ function ClientePage() {
       <div className="min-h-screen">
         <AppHeader titulo={barraca.nome} />
         <main className="mx-auto max-w-3xl px-4 pt-8">
-          <h1 className="text-2xl">Não achamos a mesa {numero} aqui.</h1>
+          <h1 className="text-2xl">{t("Não achamos a mesa {n} aqui.", { n: numero })}</h1>
           <p className="mt-2 text-lg text-muted-foreground">
-            Chama o garçom que ele anota seu pedido.
+            {t("Chama o garçom que ele anota seu pedido.")}
           </p>
         </main>
         <SuporteWhatsApp numero={barraca.whatsapp_suporte} />
@@ -326,10 +350,13 @@ function ClientePage() {
       <AppHeader
         titulo={barraca.nome}
         linha2={barraca.cidade ? `${barraca.cidade}` : undefined}
-        subtitulo={`Mesa ${mesa.numero}`}
+        subtitulo={t("Mesa {n}", { n: mesa.numero })}
       />
 
       <main className="mx-auto max-w-3xl">
+        <div className="flex justify-end px-4 pt-3">
+          <SeletorIdioma />
+        </div>
         {acompanhado && (
           <Acompanhamento
             situacao={situacao}
@@ -338,11 +365,18 @@ function ClientePage() {
             aoFechar={() => setAcompanhado(null)}
           />
         )}
+        {barraca.regras.ativo && !acompanhado && (
+          <PrecoCombinado
+            regras={barraca.regras}
+            servicoPercentual={barraca.servico_percentual}
+            produtos={produtos}
+          />
+        )}
         {acompanhado && pediuAvaliacao && (
           <div className="mx-4 mt-3">
             <Avaliacao
-              pergunta="Como foi pedir pelo celular?"
-              dicaComentario="Quer contar algo? O que achou fácil ou difícil (opcional)"
+              pergunta={t("Como foi pedir pelo celular?")}
+              dicaComentario={t("Quer contar algo? O que achou fácil ou difícil (opcional)")}
               aoEnviar={(nota, comentario) =>
                 enviarAvaliacao(slug, "cliente", nota, comentario, mesa.id)
               }
@@ -361,7 +395,7 @@ function ClientePage() {
             </div>
             <button
               onClick={() => setRecado(null)}
-              aria-label="Fechar recado"
+              aria-label={t("Fechar recado")}
               className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground"
             >
               <IconeFechar width={18} height={18} />
@@ -370,7 +404,7 @@ function ClientePage() {
         )}
 
         <div className="px-4 pt-6">
-          <h1 className="text-[30px] leading-tight">O que vai ser hoje?</h1>
+          <h1 className="text-[30px] leading-tight">{t("O que vai ser hoje?")}</h1>
           <BuscaCardapio valor={busca} aoMudar={setBusca} />
         </div>
 
@@ -378,7 +412,7 @@ function ClientePage() {
           <div
             className="sticky top-0 z-30 flex gap-1 overflow-x-auto bg-[rgba(255,251,244,.86)] px-3 py-3 backdrop-blur-md"
             role="tablist"
-            aria-label="Categorias"
+            aria-label={t("Categorias")}
           >
             {categorias.map((c) => (
               <button
@@ -392,7 +426,7 @@ function ClientePage() {
                     : "text-muted-foreground hover:bg-card"
                 }`}
               >
-                {c}
+                {c === ABA_VEG ? t(ABA_VEG) : nomeCategoria(idioma, c)}
               </button>
             ))}
           </div>
@@ -402,14 +436,17 @@ function ClientePage() {
           {termo && (
             <li className="px-1 text-sm text-muted-foreground">
               {visiveis.length
-                ? `${visiveis.length} ${visiveis.length === 1 ? "item encontrado" : "itens encontrados"}`
-                : "Nada com esse nome. Tenta outra palavra ou escolha uma categoria."}
+                ? t(visiveis.length === 1 ? "{n} item encontrado" : "{n} itens encontrados", {
+                    n: visiveis.length,
+                  })
+                : t("Nada com esse nome. Tenta outra palavra ou escolha uma categoria.")}
             </li>
           )}
           {!termo && aba === ABA_VEG && (
             <li className="px-1 text-sm text-muted-foreground">
-              Itens que a barraca marcou como vegetarianos ou veganos. Na dúvida, pergunte ao
-              garçom.
+              {t(
+                "Itens que a barraca marcou como vegetarianos ou veganos. Na dúvida, pergunte ao garçom.",
+              )}
             </li>
           )}
           {ordenados.map((p) =>
@@ -422,16 +459,17 @@ function ClientePage() {
                     </span>
                     <SelosVeg produto={p} />
                   </div>
+                  <DicaItem nome={p.nome} />
                   {p.descricao && (
                     <p className="mt-0.5 text-sm text-muted-foreground">{p.descricao}</p>
                   )}
                   <p className="mt-1 text-base">
-                    {comEscolhas(p) ? "a partir de " : ""}
+                    {comEscolhas(p) ? t("a partir de ") : ""}
                     {formatarReal(p.preco)}
                   </p>
                   {comEscolhas(p) && carrinho.quantidadeDo(p.id) > 0 && (
                     <p className="mt-1 text-sm font-semibold text-mar-texto">
-                      {carrinho.quantidadeDo(p.id)} no pedido
+                      {t("{n} no pedido", { n: carrinho.quantidadeDo(p.id) })}
                     </p>
                   )}
                 </div>
@@ -440,12 +478,12 @@ function ClientePage() {
                     onClick={() => pedirMais(p)}
                     className="btn-base shrink-0 bg-sol-claro px-[18px] text-sol-texto"
                   >
-                    Escolher
+                    {t("Escolher")}
                   </button>
                 ) : carrinho.quantidadeDo(p.id) ? (
                   <div className="surge flex shrink-0 items-center rounded-full bg-sol-claro text-sol-texto">
                     <button
-                      aria-label={`Tirar um ${p.nome}`}
+                      aria-label={t("Tirar um {nome}", { nome: p.nome })}
                       onClick={() => carrinho.tirarDoProduto(p.id)}
                       className="flex h-12 w-12 items-center justify-center"
                     >
@@ -455,7 +493,7 @@ function ClientePage() {
                       {carrinho.quantidadeDo(p.id)}
                     </span>
                     <button
-                      aria-label={`Mais um ${p.nome}`}
+                      aria-label={t("Mais um {nome}", { nome: p.nome })}
                       onClick={() => pedirMais(p)}
                       className="flex h-12 w-12 items-center justify-center"
                     >
@@ -467,7 +505,7 @@ function ClientePage() {
                     onClick={() => pedirMais(p)}
                     className="btn-base shrink-0 bg-sol-claro px-[18px] text-sol-texto"
                   >
-                    Adicionar
+                    {t("Adicionar")}
                   </button>
                 )}
               </li>
@@ -481,7 +519,7 @@ function ClientePage() {
                   <p className="text-[15px]">{formatarReal(p.preco)}</p>
                 </div>
                 <span className="rounded-full bg-perigo-claro px-3 py-1 text-sm font-semibold text-destructive">
-                  acabou
+                  {t("acabou")}
                 </span>
               </li>
             ),
@@ -493,7 +531,7 @@ function ClientePage() {
         <BotaoFlutuante
           aoTocar={() => setFolha("pedido")}
           numero={carrinho.quantidadeTotal}
-          texto="Ver meu pedido"
+          texto={t("Ver meu pedido")}
           valor={formatarReal(consumo)}
           cheio
         />
@@ -504,14 +542,14 @@ function ClientePage() {
             atualizarMesa();
             setFolha("conta");
           }}
-          texto="Fechar a conta"
+          texto={t("Fechar a conta")}
           valor={formatarReal(emAberto)}
         />
       )}
       {pilula === "servico" && (
         <BotaoFlutuante
           aoTocar={() => setFolha("servico")}
-          texto="Deixar o serviço do garçom"
+          texto={t("Deixar o serviço do garçom")}
           valor={formatarReal(servicoPendente)}
         />
       )}
@@ -529,7 +567,7 @@ function ClientePage() {
 
       {folha === "pedido" && (
         <Folha
-          titulo="Seu pedido"
+          titulo={t("Seu pedido")}
           aoFechar={() => setFolha(null)}
           alta
           rodape={
@@ -539,12 +577,12 @@ function ClientePage() {
               className="btn-base sombra-sol h-[58px] w-full bg-accent text-accent-foreground"
             >
               {enviando
-                ? "Enviando…"
+                ? t("Enviando…")
                 : forma === "pix"
-                  ? `Bora pagar no Pix · ${formatarReal(totalPedido)}`
+                  ? t("Bora pagar no Pix · {valor}", { valor: formatarReal(totalPedido) })
                   : forma === "cartao"
-                    ? "Pedir e chamar o garçom"
-                    : "Pedir e pôr na conta"}
+                    ? t("Pedir e chamar o garçom")
+                    : t("Pedir e pôr na conta")}
             </button>
           }
         >
@@ -559,7 +597,7 @@ function ClientePage() {
                 </div>
                 <span className="font-semibold">{formatarReal(l.preco * l.quantidade)}</span>
                 <button
-                  aria-label={`Tirar um ${l.nome}`}
+                  aria-label={t("Tirar um {nome}", { nome: l.nome })}
                   onClick={() => carrinho.tirar(l.chave)}
                   className="flex h-12 w-12 items-center justify-center rounded-full text-muted-foreground hover:bg-card"
                 >
@@ -571,8 +609,10 @@ function ClientePage() {
 
           {!servicoLigado && (
             <div className="mt-5">
-              <p className="font-display text-lg font-semibold">Quer deixar uma caixinha?</p>
-              <p className="text-sm text-muted-foreground">É opcional, e vai direto pro garçom.</p>
+              <p className="font-display text-lg font-semibold">{t("Quer deixar uma caixinha?")}</p>
+              <p className="text-sm text-muted-foreground">
+                {t("É opcional, e vai direto pro garçom.")}
+              </p>
               <div className="mt-2.5 flex flex-wrap gap-2">
                 {[0, 2, 5, 10].map((v) => {
                   const marcado = caixinha === v && outroValor === "";
@@ -591,14 +631,14 @@ function ClientePage() {
                           : "bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
                       }`}
                     >
-                      {v === 0 ? "Agora não" : formatarReal(v)}
+                      {v === 0 ? t("Agora não") : formatarReal(v)}
                     </button>
                   );
                 })}
                 <input
                   inputMode="decimal"
-                  placeholder="Outro valor"
-                  aria-label="Outro valor de caixinha"
+                  placeholder={t("Outro valor")}
+                  aria-label={t("Outro valor de caixinha")}
                   value={outroValor}
                   onChange={(e) => {
                     setOutroValor(e.target.value);
@@ -623,33 +663,46 @@ function ClientePage() {
           )}
 
           <div className="flex items-baseline justify-between pt-4">
-            <span className="font-display text-lg font-semibold">Total</span>
+            <span className="font-display text-lg font-semibold">{t("Total")}</span>
             <span className="font-display text-[30px] font-semibold leading-none">
               {formatarReal(totalPedido)}
             </span>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Sem taxa de aplicativo.
-            {servicoLigado ? " O serviço do garçom fica pro final, sem pressa." : ""}
+            {t("Sem taxa de aplicativo.")}
+            {servicoLigado ? t(" O serviço do garçom fica pro final, sem pressa.") : ""}
           </p>
+          {barraca.regras.ativo && barraca.regras.consumo_minimo > 0 && (
+            <p className="mt-1 text-sm font-semibold text-mar-texto">
+              {t("Consumo mínimo combinado: {valor} por mesa.", {
+                valor: formatarReal(barraca.regras.consumo_minimo),
+              })}
+            </p>
+          )}
 
-          <p className="mb-2 mt-[22px] font-display text-lg font-semibold">Como prefere pagar?</p>
-          <div className="card-praia px-3.5 py-1" role="radiogroup" aria-label="Forma de pagamento">
+          <p className="mb-2 mt-[22px] font-display text-lg font-semibold">
+            {t("Como prefere pagar?")}
+          </p>
+          <div
+            className="card-praia px-3.5 py-1"
+            role="radiogroup"
+            aria-label={t("Forma de pagamento")}
+          >
             <OpcaoPagamento
               marcada={forma === "pix"}
               aoTocar={() => setForma("pix")}
               icone={<IconePix />}
               cor="bg-pix-claro text-pix-texto"
-              titulo="Pix agora"
-              texto="Vai direto pra barraca"
+              titulo={t("Pix agora")}
+              texto={t("Vai direto pra barraca")}
             />
             <OpcaoPagamento
               marcada={forma === "cartao"}
               aoTocar={() => setForma("cartao")}
               icone={<IconeCartao />}
               cor="bg-cartao-claro text-cartao-texto"
-              titulo="Cartão com o garçom"
-              texto="Ele leva a maquininha até você"
+              titulo={t("Cartão com o garçom")}
+              texto={t("Ele leva a maquininha até você")}
               ultima={!barraca.permite_pagar_final}
             />
             {barraca.permite_pagar_final && (
@@ -658,8 +711,8 @@ function ClientePage() {
                 aoTocar={() => setForma("final")}
                 icone={<IconeRelogio />}
                 cor="bg-sol-claro text-sol-texto"
-                titulo="Pôr na conta"
-                texto="Paga tudo no final"
+                titulo={t("Pôr na conta")}
+                texto={t("Paga tudo no final")}
                 ultima
               />
             )}
@@ -675,14 +728,14 @@ function ClientePage() {
 
       {folha === "pix" && pixAberto && (
         <Folha
-          titulo="Bora pagar no Pix"
+          titulo={t("Bora pagar no Pix")}
           subtitulo={
             <>
-              Mesa {mesa.numero} ·{" "}
+              {t("Mesa {n}", { n: mesa.numero })} ·{" "}
               <strong className="text-foreground">{formatarReal(pixAberto.total)}</strong>
             </>
           }
-          rotuloFechar="Voltar ao pedido"
+          rotuloFechar={t("Voltar ao pedido")}
           aoFechar={() => {
             setPixAberto(null);
             setFolha("pedido");
@@ -692,7 +745,7 @@ function ClientePage() {
           {naFila && pixAberto.pendente && <Calma />}
           {situacao && (situacao.status === "expirado" || situacao.status === "cancelado") && (
             <p className="mb-3 rounded-2xl bg-perigo-claro p-3 font-semibold text-destructive">
-              Esse pedido expirou. Sem problema, é só montar de novo.
+              {t("Esse pedido expirou. Sem problema, é só montar de novo.")}
             </p>
           )}
           <CaixaPix
@@ -704,14 +757,15 @@ function ClientePage() {
               txid: pixAberto.id,
             })}
             valor={pixAberto.total}
-            legenda={`Pix para ${barraca.nome}`}
+            legenda={t("Pix para {nome}", { nome: barraca.nome })}
           />
+          <PixDeFora />
           <button
             onClick={pagouPix}
             className="btn-base sombra-pix mt-4 h-[58px] w-full bg-success text-success-foreground"
           >
             <IconeOk width={22} height={22} />
-            Pronto, paguei
+            {t("Pronto, paguei")}
           </button>
           <Rachar valor={pixAberto.total} />
         </Folha>
@@ -719,8 +773,8 @@ function ClientePage() {
 
       {folha === "conta" && (
         <Folha
-          titulo="Sua conta"
-          subtitulo={`Mesa ${mesa.numero}`}
+          titulo={t("Sua conta")}
+          subtitulo={t("Mesa {n}", { n: mesa.numero })}
           aoFechar={() => setFolha(null)}
           alta
         >
@@ -734,14 +788,14 @@ function ClientePage() {
                 ))}
               </ul>
               <div className="flex items-baseline justify-between pt-3.5">
-                <span className="font-display text-lg font-semibold">Total</span>
+                <span className="font-display text-lg font-semibold">{t("Total")}</span>
                 <span className="font-display text-[30px] font-semibold leading-none">
                   {formatarReal(mesaInfo.emAberto)}
                 </span>
               </div>
               {mesaInfo.fechamentoSolicitado ? (
                 <p className="card-praia mt-4 p-4 font-semibold">
-                  A barraca já está conferindo seu Pix.
+                  {t("A barraca já está conferindo seu Pix.")}
                 </p>
               ) : (
                 <>
@@ -753,8 +807,9 @@ function ClientePage() {
                       valor: mesaInfo.emAberto,
                     })}
                     valor={mesaInfo.emAberto}
-                    legenda={`Pix para ${barraca.nome}`}
+                    legenda={t("Pix para {nome}", { nome: barraca.nome })}
                   />
+                  <PixDeFora />
                   <button
                     onClick={async () => {
                       try {
@@ -767,25 +822,27 @@ function ClientePage() {
                       else {
                         setFolha(null);
                         setRecado({
-                          titulo: "Valeu, até a próxima!",
-                          texto: "A barraca vai conferir o Pix. Aproveita o resto do dia.",
+                          titulo: t("Valeu, até a próxima!"),
+                          texto: t("A barraca vai conferir o Pix. Aproveita o resto do dia."),
                         });
                       }
                     }}
                     className="btn-base sombra-pix mt-4 h-[58px] w-full bg-success text-success-foreground"
                   >
                     <IconeOk width={22} height={22} />
-                    Pronto, paguei
+                    {t("Pronto, paguei")}
                   </button>
                   <Rachar valor={mesaInfo.emAberto} />
                   <p className="mt-2 text-center text-sm text-muted-foreground">
-                    Prefere cartão ou dinheiro? É só chamar o garçom.
+                    {t("Prefere cartão ou dinheiro? É só chamar o garçom.")}
                   </p>
                 </>
               )}
             </>
           ) : (
-            <p className="card-praia p-4 font-semibold">Nada em aberto por aqui. Tudo certo!</p>
+            <p className="card-praia p-4 font-semibold">
+              {t("Nada em aberto por aqui. Tudo certo!")}
+            </p>
           )}
         </Folha>
       )}
@@ -802,8 +859,8 @@ function ClientePage() {
             atualizarMesa();
             setFolha(null);
             setRecado({
-              titulo: `${nome} agradece!`,
-              texto: "Valeu pela preferência. Aproveita o resto do dia.",
+              titulo: t("{nome} agradece!", { nome }),
+              texto: t("Valeu pela preferência. Aproveita o resto do dia."),
             });
           }}
         />
@@ -911,6 +968,7 @@ function Acompanhamento({
   naFila: boolean;
   aoFechar: () => void;
 }) {
+  const t = useT();
   const status = situacao?.status ?? "novo";
   // chegou na mesa: o acompanhamento sai sozinho
   useEffect(() => {
@@ -922,21 +980,21 @@ function Acompanhamento({
   const encerrado = status === "expirado" || status === "cancelado";
   const [titulo, texto] = encerrado
     ? acompanhado.forma === "final"
-      ? ["Não deu pra abrir a conta", "Chama o garçom que ele resolve rapidinho."]
-      : ["Esse pedido expirou", "O pagamento não chegou a tempo. É só montar de novo."]
+      ? [t("Não deu pra abrir a conta"), t("Chama o garçom que ele resolve rapidinho.")]
+      : [t("Esse pedido expirou"), t("O pagamento não chegou a tempo. É só montar de novo.")]
     : status === "novo"
       ? acompanhado.forma === "pix"
-        ? ["Pedido enviado!", "Assim que a barraca vir o Pix, já começa o preparo."]
+        ? [t("Pedido enviado!"), t("Assim que a barraca vir o Pix, já começa o preparo.")]
         : acompanhado.forma === "cartao"
-          ? ["Pedido enviado!", "Já já o garçom chega com a maquininha."]
-          : ["Anotado!", "A barraca confirma sua mesa e já manda pra cozinha."]
+          ? [t("Pedido enviado!"), t("Já já o garçom chega com a maquininha.")]
+          : [t("Anotado!"), t("A barraca confirma sua mesa e já manda pra cozinha.")]
       : status === "pago"
-        ? ["Pedido na fila", "A cozinha já recebeu. Relaxa aí."]
+        ? [t("Pedido na fila"), t("A cozinha já recebeu. Relaxa aí.")]
         : status === "em_preparo"
-          ? ["Tá saindo!", "A cozinha está preparando seu pedido."]
+          ? [t("Tá saindo!"), t("A cozinha está preparando seu pedido.")]
           : status === "pronto"
-            ? ["Ficou pronto", "O garçom já leva até a sua mesa."]
-            : ["Chegou!", "Bom proveito. Se quiser mais alguma coisa, é só pedir."];
+            ? [t("Ficou pronto"), t("O garçom já leva até a sua mesa.")]
+            : [t("Chegou!"), t("Bom proveito. Se quiser mais alguma coisa, é só pedir.")];
   const passo = { novo: 1, pago: 1, em_preparo: 2, pronto: 3, entregue: 3 }[status] ?? 1;
 
   return (
@@ -951,7 +1009,7 @@ function Acompanhamento({
         </div>
         <button
           onClick={aoFechar}
-          aria-label="Fechar acompanhamento"
+          aria-label={t("Fechar acompanhamento")}
           className="-mr-2 -mt-2 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground"
         >
           <IconeFechar width={18} height={18} />
@@ -968,7 +1026,7 @@ function Acompanhamento({
               <p
                 className={`mt-1.5 text-[13px] ${i < passo ? "font-semibold" : "text-muted-foreground"}`}
               >
-                {l}
+                {t(l)}
               </p>
             </li>
           ))}
@@ -980,10 +1038,12 @@ function Acompanhamento({
 }
 
 function Calma() {
+  const t = useT();
   return (
     <p className="mt-3 rounded-2xl bg-sol-claro p-3 text-sm font-semibold text-sol-texto">
-      A internet deu uma oscilada, mas seu pedido está guardado e vai sozinho assim que o sinal
-      voltar.
+      {t(
+        "A internet deu uma oscilada, mas seu pedido está guardado e vai sozinho assim que o sinal voltar.",
+      )}
     </p>
   );
 }
@@ -999,9 +1059,10 @@ function EscolherGarcom({
   aoEscolher: (id: string) => void;
   erro?: boolean;
 }) {
+  const t = useT();
   return (
     <div className="mt-4">
-      <p className="font-display text-lg font-semibold">Quem te atendeu?</p>
+      <p className="font-display text-lg font-semibold">{t("Quem te atendeu?")}</p>
       <div className="mt-2.5 flex flex-wrap gap-2">
         {garcons.map((g) => {
           const marcado = escolhido === g.id;
@@ -1024,7 +1085,7 @@ function EscolherGarcom({
       </div>
       {erro && (
         <p className="mt-2 font-semibold text-destructive">
-          Toca no nome de quem te atendeu, assim o valor vai certinho pra pessoa.
+          {t("Toca no nome de quem te atendeu, assim o valor vai certinho pra pessoa.")}
         </p>
       )}
     </div>
@@ -1033,6 +1094,7 @@ function EscolherGarcom({
 
 /** QR Code + "copiar código". */
 function CaixaPix({ codigo, valor, legenda }: { codigo: string; valor: number; legenda: string }) {
+  const t = useT();
   const [qr, setQr] = useState("");
   const [copiado, setCopiado] = useState(false);
   useEffect(() => {
@@ -1052,14 +1114,14 @@ function CaixaPix({ codigo, valor, legenda }: { codigo: string; valor: number; l
       {qr ? (
         <img
           src={qr}
-          alt={`QR Code do Pix, ${formatarReal(valor)}`}
+          alt={t("QR Code do Pix, {valor}", { valor: formatarReal(valor) })}
           className="h-[190px] w-[190px] rounded-[14px]"
         />
       ) : (
         <div className="h-[190px] w-[190px] animate-pulse rounded-[14px] bg-muted" />
       )}
       <p className="text-center text-sm text-muted-foreground">
-        Abre o app do banco e lê o QR, ou copia o código. O valor já vem certinho.
+        {t("Abre o app do banco e lê o QR, ou copia o código. O valor já vem certinho.")}
       </p>
       <button
         onClick={() => {
@@ -1070,7 +1132,7 @@ function CaixaPix({ codigo, valor, legenda }: { codigo: string; valor: number; l
         className="btn-base bg-espuma px-5 text-mar-texto"
       >
         {copiado ? <IconeOk width={18} height={18} /> : <IconeCopiar width={18} height={18} />}
-        {copiado ? "Código copiado" : "Copiar código Pix"}
+        {copiado ? t("Código copiado") : t("Copiar código Pix")}
       </button>
       <p className="text-center text-[13px] text-muted-foreground">{legenda}</p>
     </div>
@@ -1079,6 +1141,7 @@ function CaixaPix({ codigo, valor, legenda }: { codigo: string; valor: number; l
 
 /** "Vai rachar?": conta de cabeça, o Pix continua um só. */
 function Rachar({ valor }: { valor: number }) {
+  const t = useT();
   const [aberto, setAberto] = useState(false);
   const [pessoas, setPessoas] = useState(2);
   const porPessoa = Math.ceil((valor * 100) / pessoas) / 100;
@@ -1089,11 +1152,11 @@ function Rachar({ valor }: { valor: number }) {
         aria-expanded={aberto}
         className="h-12 w-full font-semibold text-mar-texto"
       >
-        Vai rachar?
+        {t("Vai rachar?")}
       </button>
       {aberto && (
         <div className="card-praia surge p-4">
-          <p className="font-semibold">Dividir por quantos?</p>
+          <p className="font-semibold">{t("Dividir por quantos?")}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {[2, 3, 4, 5, 6, 7, 8].map((n) => (
               <button
@@ -1110,9 +1173,13 @@ function Rachar({ valor }: { valor: number }) {
               </button>
             ))}
           </div>
-          <p className="mt-3 font-display text-2xl font-semibold">{formatarReal(porPessoa)} cada</p>
+          <p className="mt-3 font-display text-2xl font-semibold">
+            {t("{valor} cada", { valor: formatarReal(porPessoa) })}
+          </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            É só uma conta de cabeça: o Pix continua um só, de {formatarReal(valor)}.
+            {t("É só uma conta de cabeça: o Pix continua um só, de {valor}.", {
+              valor: formatarReal(valor),
+            })}
           </p>
         </div>
       )}
@@ -1138,19 +1205,20 @@ function ServicoDoGarcom({
   aoFechar: () => void;
   aoTerminar: (nomeDoGarcom: string) => void;
 }) {
+  const t = useT();
   const [valor, setValor] = useState(sugerido);
   const [outro, setOutro] = useState("");
   const [garcomId, setGarcomId] = useState(garcons.length === 1 ? garcons[0]!.id : "");
   const [pix, setPix] = useState<{ nome: string; codigo: string } | null | "sem_chave">(null);
   const [buscando, setBuscando] = useState(false);
-  const nome = garcons.find((g) => g.id === garcomId)?.nome ?? "O garçom";
+  const nome = garcons.find((g) => g.id === garcomId)?.nome ?? t("O garçom");
 
   return (
     <Folha
-      titulo="Serviço do garçom"
-      subtitulo="É opcional, e faz diferença pra quem te atendeu."
+      titulo={t("Serviço do garçom")}
+      subtitulo={t("É opcional, e faz diferença pra quem te atendeu.")}
       aoFechar={aoFechar}
-      rotuloFechar="Agora não"
+      rotuloFechar={t("Agora não")}
       alta
       rodape={
         !pix ? (
@@ -1169,7 +1237,9 @@ function ServicoDoGarcom({
             }}
             className="btn-base sombra-sol h-[58px] w-full bg-accent text-accent-foreground"
           >
-            {buscando ? "Um instante…" : `Deixar ${formatarReal(valor)} no Pix`}
+            {buscando
+              ? t("Um instante…")
+              : t("Deixar {valor} no Pix", { valor: formatarReal(valor) })}
           </button>
         ) : undefined
       }
@@ -1193,8 +1263,8 @@ function ServicoDoGarcom({
             </button>
             <input
               inputMode="decimal"
-              placeholder="Outro valor"
-              aria-label="Outro valor de serviço"
+              placeholder={t("Outro valor")}
+              aria-label={t("Outro valor de serviço")}
               value={outro}
               onChange={(e) => {
                 setOutro(e.target.value);
@@ -1210,14 +1280,19 @@ function ServicoDoGarcom({
 
       {pix === "sem_chave" && (
         <p className="card-praia p-4 font-semibold">
-          Esse garçom ainda não tem Pix por aqui. Pode deixar direto com ele, no dinheiro ou no
-          cartão.
+          {t(
+            "Esse garçom ainda não tem Pix por aqui. Pode deixar direto com ele, no dinheiro ou no cartão.",
+          )}
         </p>
       )}
 
       {pix && pix !== "sem_chave" && (
         <>
-          <CaixaPix codigo={pix.codigo} valor={valor} legenda={`Pix para ${pix.nome}`} />
+          <CaixaPix
+            codigo={pix.codigo}
+            valor={valor}
+            legenda={t("Pix para {nome}", { nome: pix.nome })}
+          />
           <button
             onClick={async () => {
               try {
@@ -1230,10 +1305,40 @@ function ServicoDoGarcom({
             className="btn-base sombra-pix mt-4 h-[58px] w-full bg-success text-success-foreground"
           >
             <IconeOk width={22} height={22} />
-            Pronto, paguei
+            {t("Pronto, paguei")}
           </button>
         </>
       )}
     </Folha>
   );
+}
+
+/** Aviso de pedido que não entrou, no idioma do visitante. */
+function avisoTraduzido(r: Parameters<typeof avisoDoPedido>[0], t: Tradutor): string | null {
+  if (r.pendente) return null;
+  if ("erro" in r) return t("Não deu para registrar o pedido. Tenta de novo ou chama o garçom.");
+  const res = r.resultado;
+  if (res.ok) return null;
+  switch (res.motivo) {
+    case "escolha":
+      return t("Falta uma escolha em algum item. Confere e tenta de novo.");
+    case "indisponivel":
+      return t("Estes itens acabaram ou saíram do cardápio: {itens}.", {
+        itens: res.itens.join(", "),
+      });
+    case "garcom":
+      return t("Escolha quem atendeu para registrar a caixinha.");
+    case "mesa":
+      return t("Essa mesa não existe nesta barraca.");
+    case "limite":
+      return t("Sua conta já está em {valor}. Que tal acertar antes do próximo pedido?", {
+        valor: formatarReal(res.emAberto),
+      });
+    case "final_desligado":
+      return t("Aqui o pagamento é feito na hora. Escolha Pix ou cartão.");
+    case "barraca":
+      return t("Esta barraca não está recebendo pedidos agora.");
+    default:
+      return t("Pedido inválido. Confira os itens e tente de novo.");
+  }
 }

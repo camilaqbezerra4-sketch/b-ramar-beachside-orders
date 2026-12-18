@@ -2,6 +2,7 @@
 // ao mesmo ponto da tela de baixo.
 import { useEffect, type ReactNode } from "react";
 import { IconeFechar } from "@/components/Icones";
+import { useT } from "@/lib/idioma";
 
 export function Folha({
   titulo,
@@ -9,7 +10,7 @@ export function Folha({
   aoFechar,
   rodape,
   children,
-  rotuloFechar = "Fechar",
+  rotuloFechar,
   alta = false,
 }: {
   titulo: ReactNode;
@@ -22,6 +23,7 @@ export function Folha({
   /** ocupa até 92% da altura (pedido, Pix); padrão 90% */
   alta?: boolean;
 }) {
+  const t = useT();
   // Esc fecha; a tela de baixo não rola enquanto a folha está aberta
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => e.key === "Escape" && aoFechar();
@@ -59,7 +61,7 @@ export function Folha({
           </div>
           <button
             onClick={aoFechar}
-            aria-label={rotuloFechar}
+            aria-label={rotuloFechar ?? t("Fechar")}
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-card shadow-[0_1px_2px_rgba(18,59,82,.08)]"
           >
             <IconeFechar />
